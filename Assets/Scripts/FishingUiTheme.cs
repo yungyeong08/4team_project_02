@@ -25,6 +25,13 @@ public sealed class FishingHudSettings
 /// <summary>Temporary flat IMGUI skin. Final art can replace this without changing game logic.</summary>
 public static class FishingUiTheme
 {
+    public const float OverallUiScale = 1.5f;
+
+    public static float GetUiScale()
+    {
+        return Mathf.Clamp(Screen.height / 1080f, .8f, 2f) * OverallUiScale;
+    }
+
     public enum HudIcon { Bag, Book, Menu, Rod, Coin }
 
     public static Color Ink { get; private set; } = new(.035f, .047f, .055f, 1f);
@@ -73,6 +80,7 @@ public static class FishingUiTheme
     public static GUIStyle OverlaySmall { get; private set; }
     public static GUIStyle OverlaySmallCentered { get; private set; }
     public static GUIStyle OverlayGold { get; private set; }
+    public static GUIStyle MiniGameHint { get; private set; }
     public static GUIStyle AchievementCaption { get; private set; }
     public static GUIStyle AchievementTitle { get; private set; }
     public static GUIStyle AchievementReward { get; private set; }
@@ -191,6 +199,7 @@ public static class FishingUiTheme
         OverlaySmall = Label(17, FontStyle.Normal, TextAnchor.MiddleLeft, Muted);
         OverlaySmallCentered = Label(17, FontStyle.Normal, TextAnchor.MiddleCenter, Muted);
         OverlayGold = Label(23, FontStyle.Bold, TextAnchor.MiddleLeft, Gold);
+        MiniGameHint = Label(17, FontStyle.Bold, TextAnchor.MiddleCenter, AccentBright);
 
         // Achievement notices use a clean Korean system font and no heavy multi-pass outline.
         // The default IMGUI fallback can blur complex Hangul such as "낚" at small resolutions.

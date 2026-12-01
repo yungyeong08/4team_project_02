@@ -137,7 +137,7 @@ public sealed class FishingOpeningSequence : MonoBehaviour
         GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
         GUI.color = previous;
 
-        float scale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float scale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float width = Screen.width / scale;

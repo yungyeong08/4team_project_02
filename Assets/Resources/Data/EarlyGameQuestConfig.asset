@@ -14,55 +14,312 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EarlyGameQuestConfig
   QuestIcon: {fileID: 2800000, guid: 713762731c74c1b41b428cb046bdf08a, type: 3}
   Quests:
-  - Id: first_catch
-    Title: "\uCCAB \uB09A\uC2DC"
-    Description: "\uCCAB \uBC88\uC9F8 \uD638\uC218\uC5D0\uC11C \uBB3C\uACE0\uAE30
-      1\uB9C8\uB9AC \uC7A1\uAE30"
-    Goal: 0
-    TargetAmount: 1
-    RewardGold: 100
-    RequiredId: village_pond
-    NextQuestId: first_sale
-  - Id: beginner_angler
-    Title: "\uCD08\uBCF4 \uB09A\uC2DC\uAFBC"
-    Description: "\uCCAB \uBC88\uC9F8 \uD638\uC218\uC5D0\uC11C \uBB3C\uACE0\uAE30
-      3\uB9C8\uB9AC \uC7A1\uAE30"
-    Goal: 0
-    TargetAmount: 3
-    RewardGold: 200
-    RequiredId: village_pond
-    NextQuestId: repay_debt
-  - Id: first_sale
-    Title: "\uCCAB \uD310\uB9E4"
-    Description: "\uBB3C\uACE0\uAE30 \uD310\uB9E4\uC18C\uC5D0\uC11C \uBB3C\uACE0\uAE30
-      \uD310\uB9E4\uD558\uAE30"
-    Goal: 1
-    TargetAmount: 1
-    RewardGold: 150
-    RequiredId:
-    NextQuestId: rod_upgrade
-  - Id: rod_upgrade
-    Title: "\uC7A5\uBE44 \uC5C5\uADF8\uB808\uC774\uB4DC"
-    Description: "\uD2BC\uD2BC\uD55C \uB09A\uC2EF\uB300 \uAD6C\uB9E4\uD558\uAE30"
-    Goal: 2
-    TargetAmount: 1
-    RewardGold: 100
-    RequiredId: sturdy_rod
-    NextQuestId: use_new_rod
-  - Id: use_new_rod
-    Title: "\uC0C8 \uB09A\uC2EF\uB300 \uC0AC\uC6A9"
-    Description: "\uC5C5\uADF8\uB808\uC774\uB4DC \uB09A\uC2EF\uB300\uB85C \uBB3C\uACE0\uAE30
-      2\uB9C8\uB9AC \uC7A1\uAE30"
+  - Id: main_01_new_rod
+    Title: "새 낚싯대 사용"
+    Description: "업그레이드 낚시대로 물고기 2마리 잡기"
     Goal: 3
     TargetAmount: 2
     RewardGold: 400
-    RequiredId: village_pond
-    NextQuestId: beginner_angler
-  - Id: repay_debt
-    Title: "\uBE5A \uC0C1\uD658"
-    Description: "\uBE5A\uC744 500G \uC0C1\uD658\uD558\uC138\uC694."
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: 
+    NextQuestId: main_02_beginner
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_02_beginner
+    Title: "초보 낚시꾼"
+    Description: "첫 번째 호수에서 물고기 3마리 잡기"
+    Goal: 0
+    TargetAmount: 3
+    RewardGold: 200
+    RequiredFishingSpotId: village_pond
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_01_new_rod
+    NextQuestId: main_03_first_profit
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_03_first_profit
+    Title: "첫 번째 수익"
+    Description: "물고기 5마리 판매하기"
+    Goal: 1
+    TargetAmount: 5
+    RewardGold: 300
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_02_beginner
+    NextQuestId: main_04_debt_start
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_04_debt_start
+    Title: "빚 갚기의 시작"
+    Description: "빚을 500G 상환하기"
     Goal: 4
     TargetAmount: 500
+    RewardGold: 100
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_03_first_profit
+    NextQuestId: main_05_variety
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_05_variety
+    Title: "다양한 물고기"
+    Description: "서로 다른 종류의 물고기 3종 낚기"
+    Goal: 7
+    TargetAmount: 3
+    RewardGold: 300
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_04_debt_start
+    NextQuestId: main_06_skill
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_06_skill
+    Title: "낚시 실력 향상"
+    Description: "물고기 10마리 잡기"
+    Goal: 6
+    TargetAmount: 10
+    RewardGold: 500
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_05_variety
+    NextQuestId: main_07_regular
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_07_regular
+    Title: "단골 손님"
+    Description: "물고기 10마리 판매하기"
+    Goal: 1
+    TargetAmount: 10
+    RewardGold: 400
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_06_skill
+    NextQuestId: main_08_better_gear
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_08_better_gear
+    Title: "더 좋은 장비"
+    Description: "두 번째 낚싯대 구매하기"
+    Goal: 2
+    TargetAmount: 1
+    RewardGold: 500
+    RequiredFishingSpotId: 
+    RequiredRodId: sturdy_rod
+    RequiredFishRarity: 0
+    RequiredQuestId: main_07_regular
+    NextQuestId: main_09_new_area
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_09_new_area
+    Title: "새로운 낚시터"
+    Description: "두 번째 낚시터 방문하기"
+    Goal: 8
+    TargetAmount: 1
+    RewardGold: 300
+    RequiredFishingSpotId: deep_lake
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_08_better_gear
+    NextQuestId: main_10_adapt
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_10_adapt
+    Title: "새로운 환경에 적응하기"
+    Description: "두 번째 낚시터에서 물고기 5마리 잡기"
+    Goal: 0
+    TargetAmount: 5
+    RewardGold: 500
+    RequiredFishingSpotId: deep_lake
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_09_new_area
+    NextQuestId: main_11_rare
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_11_rare
+    Title: "희귀한 물고기"
+    Description: "희귀 등급 물고기 2마리 잡기"
+    Goal: 9
+    TargetAmount: 2
+    RewardGold: 700
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 2
+    RequiredQuestId: main_10_adapt
+    NextQuestId: main_12_debt_path
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_12_debt_path
+    Title: "빚 상환의 길"
+    Description: "빚을 추가로 2,000G 상환하기"
+    Goal: 4
+    TargetAmount: 2000
+    RewardGold: 500
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_11_rare
+    NextQuestId: main_13_skilled
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_13_skilled
+    Title: "숙련된 낚시꾼"
+    Description: "물고기 30마리 잡기"
+    Goal: 6
+    TargetAmount: 30
+    RewardGold: 800
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_12_debt_path
+    NextQuestId: main_14_best_gear
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_14_best_gear
+    Title: "최상급 장비"
+    Description: "세 번째 낚싯대 구매하기"
+    Goal: 2
+    TargetAmount: 1
+    RewardGold: 1000
+    RequiredFishingSpotId: 
+    RequiredRodId: river_rod
+    RequiredFishRarity: 0
+    RequiredQuestId: main_13_skilled
+    NextQuestId: main_15_challenge
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_15_challenge
+    Title: "새로운 도전"
+    Description: "세 번째 낚시터 방문하기"
+    Goal: 8
+    TargetAmount: 1
+    RewardGold: 500
+    RequiredFishingSpotId: legend_lake
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_14_best_gear
+    NextQuestId: main_16_legend_trace
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_16_legend_trace
+    Title: "전설의 흔적"
+    Description: "서로 다른 종류의 물고기 8종 낚기"
+    Goal: 7
+    TargetAmount: 8
+    RewardGold: 1000
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_15_challenge
+    NextQuestId: main_17_legend
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_17_legend
+    Title: "전설에 도전하다"
+    Description: "전설의 물고기 낚기"
+    Goal: 9
+    TargetAmount: 1
+    RewardGold: 2000
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 4
+    RequiredQuestId: main_16_legend_trace
+    NextQuestId: main_18_final_debt
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: main_18_final_debt
+    Title: "마지막 빚 상환"
+    Description: "남은 빚 전액 상환하기"
+    Goal: 11
+    TargetAmount: 1
     RewardGold: 0
-    RequiredId:
-    NextQuestId:
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: main_17_legend
+    NextQuestId: 
+    Type: 0
+    QuestGiverNpcId: 
+    AutoAccept: 1
+  - Id: side_veteran_practice
+    Title: "낚시 연습"
+    Description: "물고기 5마리 잡기"
+    Goal: 6
+    TargetAmount: 5
+    RewardGold: 300
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: 
+    NextQuestId: 
+    Type: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
+  - Id: side_veteran_proof
+    Title: "실력 증명"
+    Description: "희귀 물고기 1마리 잡기"
+    Goal: 9
+    TargetAmount: 1
+    RewardGold: 500
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 2
+    RequiredQuestId: 
+    NextQuestId: 
+    Type: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
+  - Id: side_merchant_order
+    Title: "오늘의 주문"
+    Description: "물고기 5마리 판매하기"
+    Goal: 1
+    TargetAmount: 5
+    RewardGold: 300
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 0
+    RequiredQuestId: 
+    NextQuestId: 
+    Type: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
+  - Id: side_merchant_special
+    Title: "특별 주문"
+    Description: "고급 물고기 3마리 판매하기"
+    Goal: 10
+    TargetAmount: 3
+    RewardGold: 700
+    RequiredFishingSpotId: 
+    RequiredRodId: 
+    RequiredFishRarity: 1
+    RequiredQuestId: 
+    NextQuestId: 
+    Type: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
+

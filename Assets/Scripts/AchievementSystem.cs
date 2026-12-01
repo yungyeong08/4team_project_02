@@ -321,7 +321,7 @@ public sealed class AchievementSystem : MonoBehaviour
     private void OnGUI()
     {
         if (activeNotice == null) return;
-        float scale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float scale = FishingUiTheme.GetUiScale();
         Matrix4x4 oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float width = Screen.width / scale;

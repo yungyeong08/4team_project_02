@@ -153,7 +153,7 @@ public sealed class PlayerProgressUI : MonoBehaviour
     private void OnGUI()
     {
         if (fishingController != null && fishingController.IsCinematicActive) return;
-        float uiScale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float uiScale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         float screenWidth = Screen.width / uiScale;
@@ -476,6 +476,20 @@ public sealed class PlayerProgressUI : MonoBehaviour
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.Achievements);
         }
+        menuY += 58f;
+        bool hasActiveQuest = earlyGameProgress != null && earlyGameProgress.ActiveQuest != null;
+        GUI.enabled = hasActiveQuest;
+        if (FishingUiTheme.StyledButton(new Rect(x, menuY, width, 48f), "현재 퀘스트 건너뛰기", danger: true))
+        {
+            audioDirector?.PlayUiClick();
+            string skippedTitle = earlyGameProgress.ActiveQuest.Title;
+            if (earlyGameProgress.TrySkipActiveMainQuest())
+            {
+                string nextTitle = earlyGameProgress.ActiveQuest != null ? earlyGameProgress.ActiveQuest.Title : "모든 메인 퀘스트 완료";
+                statusMessage = $"'{skippedTitle}' 건너뜀  →  {nextTitle}";
+            }
+        }
+        GUI.enabled = oldEnabled;
         menuY += 58f;
         if (FishingUiTheme.StyledButton(new Rect(x, menuY, width, 52f), "게임 계속하기", primary: true))
         {

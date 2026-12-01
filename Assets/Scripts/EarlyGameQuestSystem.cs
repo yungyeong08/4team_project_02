@@ -18,12 +18,18 @@ public enum EarlyTutorialStep
 
 public enum EarlyQuestGoal
 {
-    CatchAtFirstLake,
+    CatchAtSpot,
     SellFish,
     PurchaseRod,
     CatchWithUpgradedRod,
     RepayDebt,
-    TalkToNpc
+    TalkToNpc,
+    CatchFish,
+    CatchUniqueFish,
+    VisitArea,
+    CatchRarity,
+    SellRarity,
+    RepayAllDebt
 }
 
 public enum QuestType { Main, Side }
@@ -37,7 +43,13 @@ public sealed class EarlyQuestDefinition
     public EarlyQuestGoal Goal;
     public int TargetAmount;
     public int RewardGold;
-    public string RequiredId;
+    [Tooltip("Fishing Spot ID used by catch/visit objectives.")]
+    public string RequiredFishingSpotId;
+    [Tooltip("Rod ID used by purchase objectives.")]
+    public string RequiredRodId;
+    public FishRarity RequiredFishRarity;
+    [Tooltip("Quest that must be completed before this quest can be accepted.")]
+    public string RequiredQuestId;
     public string NextQuestId;
     public QuestType Type = QuestType.Main;
     [Tooltip("Optional NPC ID used by future dialogue and TalkToNpc objectives.")]
@@ -45,7 +57,9 @@ public sealed class EarlyQuestDefinition
     public bool AutoAccept = true;
 
     public EarlyQuestDefinition(string id, string title, string description, EarlyQuestGoal goal,
-        int targetAmount, int rewardGold, string requiredId, string nextQuestId)
+        int targetAmount, int rewardGold, QuestType type, string requiredFishingSpotId,
+        string requiredRodId, FishRarity requiredFishRarity, string requiredQuestId,
+        string nextQuestId, string questGiverNpcId, bool autoAccept)
     {
         Id = id;
         Title = title;
@@ -53,9 +67,25 @@ public sealed class EarlyQuestDefinition
         Goal = goal;
         TargetAmount = Mathf.Max(1, targetAmount);
         RewardGold = Mathf.Max(0, rewardGold);
-        RequiredId = requiredId;
+        Type = type;
+        RequiredFishingSpotId = requiredFishingSpotId;
+        RequiredRodId = requiredRodId;
+        RequiredFishRarity = requiredFishRarity;
+        RequiredQuestId = requiredQuestId;
         NextQuestId = nextQuestId;
+        QuestGiverNpcId = questGiverNpcId;
+        AutoAccept = autoAccept;
     }
+}
+
+[Serializable]
+public sealed class QuestRuntimeSaveData
+{
+    public string QuestId;
+    public int CurrentProgress;
+    public bool IsCompleted;
+    public bool IsRewardGranted;
+    public List<string> UniqueFishIds = new();
 }
 
 [Serializable]
@@ -67,6 +97,9 @@ public sealed class EarlyGameProgressSaveData
     public List<string> CompletedQuestIds = new();
     public bool NextRegionReady;
     public bool OpeningSeen;
+    public string ActiveMainQuestId = "main_01_new_rod";
+    public List<string> ActiveSideQuestIds = new();
+    public List<QuestRuntimeSaveData> QuestStates = new();
 }
 
 /// <summary>Connects the existing fishing, shop, inventory, and wallet systems into the first-area progression.</summary>
@@ -84,20 +117,26 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     }
 
     public const string FirstLakeId = "village_pond";
+    public const string SecondLakeId = "deep_lake";
+    public const string ThirdLakeId = "legend_lake";
     public const string UpgradeRodId = "sturdy_rod";
+    public const string SecondRodId = "sturdy_rod";
+    public const string ThirdRodId = "river_rod";
 
     private readonly List<EarlyQuestDefinition> quests = new();
     private readonly List<string> completedQuestIds = new();
+    private readonly Dictionary<string, QuestRuntimeSaveData> questStates = new();
+    private readonly List<string> activeSideQuestIds = new();
     private Transform player;
     private Transform fishMarket;
     private Transform rodShop;
     private PlayerWallet wallet;
     private PlayerDebt playerDebt;
+    private FishingRodInventory rodInventory;
     private FishingSpotDefinition firstLake;
     private Vector2 movementStart;
     private EarlyTutorialStep tutorialStep;
-    private int activeQuestIndex;
-    private int questProgress;
+    private string activeMainQuestId = "";
     private bool nextRegionReady;
     private Func<bool> uiBlocked;
     private readonly Queue<CenterNotice> completionNotices = new();
@@ -109,6 +148,7 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     private float centerNoticeDelay;
     private bool openingSeen;
     private Texture2D questIcon;
+    private string lastEnteredAreaId = "";
 
     public event Action ProgressChanged;
     public event Action<string, int> QuestCompleted;
@@ -116,19 +156,24 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     public event Action TutorialAdvanced;
 
     public EarlyTutorialStep TutorialStep => tutorialStep;
-    public EarlyQuestDefinition ActiveQuest => activeQuestIndex >= 0 && activeQuestIndex < quests.Count ? quests[activeQuestIndex] : null;
-    public int QuestProgress => questProgress;
+    public EarlyQuestDefinition ActiveQuest => FindQuest(activeMainQuestId);
+    public int QuestProgress => ActiveQuest != null ? GetState(ActiveQuest.Id).CurrentProgress : 0;
     public bool NextRegionReady => nextRegionReady;
     public bool OpeningSeen => openingSeen;
     public IReadOnlyList<EarlyQuestDefinition> Quests => quests;
     public IReadOnlyList<string> CompletedQuestIds => completedQuestIds;
+    public IReadOnlyList<string> ActiveSideQuestIds => activeSideQuestIds;
+    public int GetQuestProgress(string questId) => FindQuest(questId) != null ? GetState(questId).CurrentProgress : 0;
+    public bool IsQuestCompleted(string questId) => FindQuest(questId) != null && GetState(questId).IsCompleted;
+    public bool IsQuestRewardGranted(string questId) => FindQuest(questId) != null && GetState(questId).IsRewardGranted;
 
     public void Setup(Transform playerTransform, PlayerWallet playerWallet, FishingSpotDefinition beginnerLake,
-        Transform marketTarget, Transform shopTarget, PlayerDebt debt = null)
+        Transform marketTarget, Transform shopTarget, PlayerDebt debt = null, FishingRodInventory rods = null)
     {
         player = playerTransform;
         wallet = playerWallet;
         playerDebt = debt;
+        rodInventory = rods;
         firstLake = beginnerLake;
         fishMarket = marketTarget;
         rodShop = shopTarget;
@@ -151,6 +196,7 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
         else config.EnsureValid();
         questIcon = config.QuestIcon;
         if (config.Quests != null) quests.AddRange(config.Quests);
+        InitializeQuestRuntime();
     }
 
     private void Update()
@@ -178,18 +224,42 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
             AdvanceTutorial(EarlyTutorialStep.CatchFirstFish);
     }
 
-    public void NotifyFishCaught(string spotId, string rodId)
+    public void NotifyFishCaught(string fishId, FishRarity rarity, string spotId, string rodId)
     {
         if (tutorialStep == EarlyTutorialStep.CatchFirstFish)
             AdvanceTutorial(EarlyTutorialStep.ReachFishMarket);
-
-        EarlyQuestDefinition quest = ActiveQuest;
-        if (quest == null) return;
-        bool matches = quest.Goal == EarlyQuestGoal.CatchAtFirstLake && spotId == quest.RequiredId;
-        if (quest.Goal == EarlyQuestGoal.CatchWithUpgradedRod)
-            matches = spotId == quest.RequiredId && !string.IsNullOrWhiteSpace(rodId) && rodId != FishingRodCatalog.DefaultRodId;
-        if (matches) AddQuestProgress(1);
+        ProcessActiveQuests(quest =>
+        {
+            switch (quest.Goal)
+            {
+                case EarlyQuestGoal.CatchFish:
+                    AddQuestProgress(quest, 1);
+                    break;
+                case EarlyQuestGoal.CatchAtSpot when spotId == quest.RequiredFishingSpotId:
+                    AddQuestProgress(quest, 1);
+                    break;
+                case EarlyQuestGoal.CatchWithUpgradedRod
+                    when !string.IsNullOrWhiteSpace(rodId) && rodId != FishingRodCatalog.DefaultRodId:
+                    AddQuestProgress(quest, 1);
+                    break;
+                case EarlyQuestGoal.CatchRarity when rarity == quest.RequiredFishRarity:
+                    AddQuestProgress(quest, 1);
+                    break;
+                case EarlyQuestGoal.CatchUniqueFish when !string.IsNullOrWhiteSpace(fishId):
+                    QuestRuntimeSaveData state = GetState(quest.Id);
+                    if (!state.UniqueFishIds.Contains(fishId))
+                    {
+                        state.UniqueFishIds.Add(fishId);
+                        SetQuestProgress(quest, state.UniqueFishIds.Count);
+                    }
+                    break;
+            }
+        });
     }
+
+    // Retained for editor utilities and old integrations; new gameplay supplies fish identity and rarity.
+    public void NotifyFishCaught(string spotId, string rodId)
+        => NotifyFishCaught("", FishRarity.Common, spotId, rodId);
 
     public void NotifyInventoryOpened()
     {
@@ -197,92 +267,201 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
             AdvanceTutorial(EarlyTutorialStep.ReachFishMarket);
     }
 
-    public void NotifyFishSold(int soldCount)
+    public void NotifyFishSold(FishDefinition fish, int soldCount, int earnedGold)
     {
         if (soldCount <= 0) return;
         if (tutorialStep == EarlyTutorialStep.SellFish)
-        {
             AdvanceTutorial(EarlyTutorialStep.ReachRodShop);
-        }
-        if (ActiveQuest?.Goal == EarlyQuestGoal.SellFish) AddQuestProgress(1);
+        ProcessActiveQuests(quest =>
+        {
+            if (quest.Goal == EarlyQuestGoal.SellFish) AddQuestProgress(quest, soldCount);
+            else if (quest.Goal == EarlyQuestGoal.SellRarity && fish != null && fish.Rarity == quest.RequiredFishRarity)
+                AddQuestProgress(quest, soldCount);
+        });
     }
+
+    public void NotifyFishSold(int soldCount) => NotifyFishSold(null, soldCount, 0);
 
     public void NotifyRodPurchased(string rodId)
     {
         if (string.IsNullOrWhiteSpace(rodId)) return;
         if (tutorialStep == EarlyTutorialStep.BuyUpgradeRod && rodId == UpgradeRodId)
             AdvanceTutorial(EarlyTutorialStep.Complete);
-        EarlyQuestDefinition quest = ActiveQuest;
-        if (quest != null && quest.Goal == EarlyQuestGoal.PurchaseRod && rodId == quest.RequiredId)
-            AddQuestProgress(1);
+        ProcessActiveQuests(quest =>
+        {
+            if (quest.Goal == EarlyQuestGoal.PurchaseRod && rodId == quest.RequiredRodId)
+                AddQuestProgress(quest, 1);
+        });
     }
 
     public void NotifyDebtRepaid(int amount)
     {
-        if (amount <= 0 || ActiveQuest?.Goal != EarlyQuestGoal.RepayDebt) return;
-        AddQuestProgress(amount);
+        if (amount <= 0) return;
+        ProcessActiveQuests(quest =>
+        {
+            if (quest.Goal == EarlyQuestGoal.RepayDebt) AddQuestProgress(quest, amount);
+            else if (quest.Goal == EarlyQuestGoal.RepayAllDebt && playerDebt != null && playerDebt.RemainingDebt <= 0)
+                SetQuestProgress(quest, quest.TargetAmount);
+        });
+    }
+
+    public void NotifyAreaEntered(string spotId)
+    {
+        if (string.IsNullOrWhiteSpace(spotId)) return;
+        lastEnteredAreaId = spotId;
+        ProcessActiveQuests(quest =>
+        {
+            if (quest.Goal == EarlyQuestGoal.VisitArea && spotId == quest.RequiredFishingSpotId)
+                SetQuestProgress(quest, quest.TargetAmount);
+        });
     }
 
     /// <summary>Future NPC dialogue hook. Existing quests do not call or require it.</summary>
     public void NotifyNpcTalked(string npcId)
     {
-        EarlyQuestDefinition quest = ActiveQuest;
-        if (quest == null || quest.Goal != EarlyQuestGoal.TalkToNpc || string.IsNullOrWhiteSpace(npcId)) return;
-        string requiredNpc = !string.IsNullOrWhiteSpace(quest.RequiredId) ? quest.RequiredId : quest.QuestGiverNpcId;
-        if (string.IsNullOrWhiteSpace(requiredNpc) || requiredNpc == npcId) AddQuestProgress(1);
+        if (string.IsNullOrWhiteSpace(npcId)) return;
+        ProcessActiveQuests(quest =>
+        {
+            if (quest.Goal == EarlyQuestGoal.TalkToNpc &&
+                (string.IsNullOrWhiteSpace(quest.QuestGiverNpcId) || quest.QuestGiverNpcId == npcId))
+                AddQuestProgress(quest, 1);
+        });
     }
 
     /// <summary>Acceptance hook for future NPC/side-quest UI. Current main quest remains auto-accepted.</summary>
-    public bool TryAcceptQuest(string questId)
+    public bool TryAcceptQuest(string questId, string npcId = "")
     {
-        int index = quests.FindIndex(candidate => candidate != null && candidate.Id == questId);
-        if (index < 0 || completedQuestIds.Contains(questId) || activeQuestIndex >= 0) return false;
-        activeQuestIndex = index;
-        questProgress = 0;
+        EarlyQuestDefinition quest = FindQuest(questId);
+        if (quest == null || GetState(quest.Id).IsCompleted || IsActive(quest.Id)) return false;
+        if (!string.IsNullOrWhiteSpace(quest.RequiredQuestId) && !completedQuestIds.Contains(quest.RequiredQuestId)) return false;
+        if (quest.Type == QuestType.Side)
+        {
+            if (!string.IsNullOrWhiteSpace(quest.QuestGiverNpcId) && quest.QuestGiverNpcId != npcId) return false;
+            activeSideQuestIds.Add(quest.Id);
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(activeMainQuestId)) return false;
+            activeMainQuestId = quest.Id;
+        }
+        EnqueueObjective(quest.Title, .2f);
+        EvaluateStateObjective(quest);
         ProgressChanged?.Invoke();
         return true;
     }
 
-    private void AddQuestProgress(int amount)
+    /// <summary>Testing helper used by the pause menu to advance the active main quest immediately.</summary>
+    public bool TrySkipActiveMainQuest()
     {
         EarlyQuestDefinition quest = ActiveQuest;
-        if (quest == null || amount <= 0) return;
-        questProgress = Mathf.Clamp(questProgress + amount, 0, quest.TargetAmount);
-        ProgressChanged?.Invoke();
-        if (questProgress >= quest.TargetAmount) CompleteActiveQuest();
+        if (quest == null || quest.Type != QuestType.Main || GetState(quest.Id).IsCompleted) return false;
+        CompleteQuest(quest);
+        return true;
     }
 
-    private void CompleteActiveQuest()
+    private void AddQuestProgress(EarlyQuestDefinition quest, int amount)
     {
-        EarlyQuestDefinition completed = ActiveQuest;
+        if (quest == null || amount <= 0) return;
+        SetQuestProgress(quest, GetState(quest.Id).CurrentProgress + amount);
+    }
+
+    private void SetQuestProgress(EarlyQuestDefinition quest, int value)
+    {
+        if (quest == null) return;
+        QuestRuntimeSaveData state = GetState(quest.Id);
+        if (state.IsCompleted) return;
+        state.CurrentProgress = Mathf.Clamp(value, 0, quest.TargetAmount);
+        ProgressChanged?.Invoke();
+        if (state.CurrentProgress >= quest.TargetAmount) CompleteQuest(quest);
+    }
+
+    private void CompleteQuest(EarlyQuestDefinition completed)
+    {
         if (completed == null) return;
+        QuestRuntimeSaveData state = GetState(completed.Id);
+        if (state.IsCompleted) return;
+        state.IsCompleted = true;
         if (!completedQuestIds.Contains(completed.Id)) completedQuestIds.Add(completed.Id);
-        wallet?.AddMoney(completed.RewardGold);
+        if (!state.IsRewardGranted)
+        {
+            if (completed.RewardGold > 0) wallet?.AddMoney(completed.RewardGold);
+            state.IsRewardGranted = true;
+        }
         QuestCompleted?.Invoke(completed.Title, completed.RewardGold);
         QuestIdCompleted?.Invoke(completed.Id);
+        EnqueueCompletion("퀘스트 완료", completed.Title, completed.RewardGold, 1.45f);
 
-        int nextIndex = string.IsNullOrWhiteSpace(completed.NextQuestId)
-            ? -1
-            : quests.FindIndex(candidate => candidate.Id == completed.NextQuestId);
-        activeQuestIndex = nextIndex;
-        questProgress = 0;
-        if (ActiveQuest?.Goal == EarlyQuestGoal.RepayDebt && playerDebt != null)
+        if (completed.Type == QuestType.Side)
         {
-            questProgress = Mathf.Clamp(playerDebt.LifetimeRepaid, 0, ActiveQuest.TargetAmount);
-            if (questProgress >= ActiveQuest.TargetAmount)
+            activeSideQuestIds.Remove(completed.Id);
+        }
+        else
+        {
+            activeMainQuestId = "";
+            EarlyQuestDefinition next = FindQuest(completed.NextQuestId);
+            if (next != null)
             {
-                CompleteActiveQuest();
-                return;
+                activeMainQuestId = next.Id;
+                EnqueueObjective(next.Title, .35f);
+                EvaluateStateObjective(next);
             }
+            else nextRegionReady = true;
         }
-        if (activeQuestIndex < 0)
-        {
-            nextRegionReady = true;
-            EnqueueCompletion("첫걸음 완료", "낚시와 판매 방법을 익혔습니다.", completed.RewardGold, 1.6f);
-        }
-        else EnqueueCompletion("퀘스트 완료", completed.Title, completed.RewardGold, 1.45f);
         ProgressChanged?.Invoke();
     }
+
+    private void EvaluateStateObjective(EarlyQuestDefinition quest)
+    {
+        if (quest == null) return;
+        if (quest.Goal == EarlyQuestGoal.PurchaseRod && rodInventory != null && rodInventory.Owns(quest.RequiredRodId))
+            SetQuestProgress(quest, quest.TargetAmount);
+        else if (quest.Goal == EarlyQuestGoal.VisitArea && lastEnteredAreaId == quest.RequiredFishingSpotId)
+            SetQuestProgress(quest, quest.TargetAmount);
+        else if (quest.Goal == EarlyQuestGoal.RepayAllDebt && playerDebt != null && playerDebt.IsFullyRepaid)
+            SetQuestProgress(quest, quest.TargetAmount);
+    }
+
+    private void ProcessActiveQuests(Action<EarlyQuestDefinition> visitor)
+    {
+        EarlyQuestDefinition main = ActiveQuest;
+        if (main != null) visitor(main);
+        string[] sideIds = activeSideQuestIds.ToArray();
+        for (int i = 0; i < sideIds.Length; i++)
+        {
+            EarlyQuestDefinition side = FindQuest(sideIds[i]);
+            if (side != null && !GetState(side.Id).IsCompleted) visitor(side);
+        }
+    }
+
+    private bool IsActive(string questId)
+        => activeMainQuestId == questId || activeSideQuestIds.Contains(questId);
+
+    private EarlyQuestDefinition FindQuest(string questId)
+        => string.IsNullOrWhiteSpace(questId) ? null : quests.Find(q => q != null && q.Id == questId);
+
+    private QuestRuntimeSaveData GetState(string questId)
+    {
+        if (!questStates.TryGetValue(questId, out QuestRuntimeSaveData state))
+        {
+            state = new QuestRuntimeSaveData { QuestId = questId };
+            questStates[questId] = state;
+        }
+        state.UniqueFishIds ??= new List<string>();
+        return state;
+    }
+
+    private void InitializeQuestRuntime()
+    {
+        questStates.Clear();
+        completedQuestIds.Clear();
+        activeSideQuestIds.Clear();
+        for (int i = 0; i < quests.Count; i++)
+            if (quests[i] != null && !string.IsNullOrWhiteSpace(quests[i].Id)) GetState(quests[i].Id);
+        activeMainQuestId = quests.Find(q => q != null && q.Type == QuestType.Main)?.Id ?? "";
+    }
+
+    private bool AreAllMainQuestsCompleted()
+        => quests.Find(q => q != null && q.Type == QuestType.Main && !GetState(q.Id).IsCompleted) == null;
 
     private void AdvanceTutorial(EarlyTutorialStep next)
     {
@@ -385,41 +564,76 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
 
     public EarlyGameProgressSaveData CreateSnapshot()
     {
+        var states = new List<QuestRuntimeSaveData>();
+        foreach (QuestRuntimeSaveData state in questStates.Values)
+            states.Add(new QuestRuntimeSaveData
+            {
+                QuestId = state.QuestId,
+                CurrentProgress = state.CurrentProgress,
+                IsCompleted = state.IsCompleted,
+                IsRewardGranted = state.IsRewardGranted,
+                UniqueFishIds = new List<string>(state.UniqueFishIds ?? new List<string>())
+            });
         return new EarlyGameProgressSaveData
         {
             TutorialStep = (int)tutorialStep,
             ActiveQuestId = ActiveQuest?.Id ?? "",
-            QuestProgress = questProgress,
+            QuestProgress = QuestProgress,
             CompletedQuestIds = new List<string>(completedQuestIds),
             NextRegionReady = nextRegionReady,
-            OpeningSeen = openingSeen
+            OpeningSeen = openingSeen,
+            ActiveMainQuestId = activeMainQuestId,
+            ActiveSideQuestIds = new List<string>(activeSideQuestIds),
+            QuestStates = states
         };
     }
 
     public void Restore(EarlyGameProgressSaveData saved)
     {
         if (quests.Count == 0) BuildQuestLine();
-        completedQuestIds.Clear();
         if (saved == null)
         {
             ResetProgress();
             return;
         }
 
+        InitializeQuestRuntime();
         tutorialStep = (EarlyTutorialStep)Mathf.Clamp(saved.TutorialStep, 0, (int)EarlyTutorialStep.Complete);
-        if (saved.CompletedQuestIds != null)
-            foreach (string id in saved.CompletedQuestIds)
-                if (!string.IsNullOrWhiteSpace(id) && quests.Exists(candidate => candidate.Id == id) && !completedQuestIds.Contains(id))
-                    completedQuestIds.Add(id);
-
-        activeQuestIndex = string.IsNullOrWhiteSpace(saved.ActiveQuestId)
-            ? -1
-            : quests.FindIndex(candidate => candidate.Id == saved.ActiveQuestId);
-        questProgress = ActiveQuest != null ? Mathf.Clamp(saved.QuestProgress, 0, ActiveQuest.TargetAmount) : 0;
-        if (ActiveQuest?.Goal == EarlyQuestGoal.RepayDebt && playerDebt != null)
-            questProgress = Mathf.Clamp(Mathf.Max(questProgress, playerDebt.LifetimeRepaid), 0, ActiveQuest.TargetAmount);
-        nextRegionReady = saved.NextRegionReady ||
-            (activeQuestIndex < 0 && completedQuestIds.Contains("repay_debt"));
+        bool hasCurrentQuestData = saved.QuestStates != null && saved.QuestStates.Count > 0;
+        if (hasCurrentQuestData)
+        {
+            foreach (QuestRuntimeSaveData source in saved.QuestStates)
+            {
+                EarlyQuestDefinition definition = FindQuest(source?.QuestId);
+                if (definition == null) continue;
+                QuestRuntimeSaveData state = GetState(definition.Id);
+                state.CurrentProgress = Mathf.Clamp(source.CurrentProgress, 0, definition.TargetAmount);
+                state.IsCompleted = source.IsCompleted;
+                state.IsRewardGranted = source.IsRewardGranted || source.IsCompleted;
+                state.UniqueFishIds = source.UniqueFishIds != null
+                    ? new List<string>(source.UniqueFishIds.FindAll(id => !string.IsNullOrWhiteSpace(id)))
+                    : new List<string>();
+                if (state.IsCompleted && !completedQuestIds.Contains(definition.Id)) completedQuestIds.Add(definition.Id);
+            }
+            activeMainQuestId = FindQuest(saved.ActiveMainQuestId) is { Type: QuestType.Main } main &&
+                                !GetState(main.Id).IsCompleted ? main.Id : "";
+            if (string.IsNullOrWhiteSpace(activeMainQuestId))
+                activeMainQuestId = quests.Find(q => q != null && q.Type == QuestType.Main && !GetState(q.Id).IsCompleted)?.Id ?? "";
+            activeSideQuestIds.Clear();
+            if (saved.ActiveSideQuestIds != null)
+                foreach (string id in saved.ActiveSideQuestIds)
+                {
+                    EarlyQuestDefinition side = FindQuest(id);
+                    if (side != null && side.Type == QuestType.Side && !GetState(id).IsCompleted && !activeSideQuestIds.Contains(id))
+                        activeSideQuestIds.Add(id);
+                }
+        }
+        else
+        {
+            // Old saves keep inventory, money, rods, debt and tutorial state; the finalized quest line starts at Quest 01.
+            activeMainQuestId = quests.Find(q => q != null && q.Type == QuestType.Main)?.Id ?? "";
+        }
+        nextRegionReady = AreAllMainQuestsCompleted();
         openingSeen = saved.OpeningSeen || tutorialStep > EarlyTutorialStep.Move || completedQuestIds.Count > 0;
         movementStart = player != null ? (Vector2)player.position : Vector2.zero;
         ClearCenterNotices();
@@ -429,11 +643,10 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     public void ResetProgress()
     {
         tutorialStep = EarlyTutorialStep.Move;
-        activeQuestIndex = quests.Count > 0 ? 0 : -1;
-        questProgress = 0;
-        completedQuestIds.Clear();
+        InitializeQuestRuntime();
         nextRegionReady = false;
         openingSeen = false;
+        lastEnteredAreaId = "";
         movementStart = player != null ? (Vector2)player.position : Vector2.zero;
         ClearCenterNotices();
         ProgressChanged?.Invoke();
@@ -456,7 +669,7 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     private void OnGUI()
     {
         if (uiBlocked != null && uiBlocked()) return;
-        float scale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float scale = FishingUiTheme.GetUiScale();
         Matrix4x4 previous = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float width = Screen.width / scale;
@@ -477,7 +690,9 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
     private void DrawQuestPanel(float width, float sideWidth, FishingHudSettings hud)
     {
         const float extraMargin = 12f;
-        float panelHeight = tutorialStep != EarlyTutorialStep.Complete || ActiveQuest == null ? 120f : 164f;
+        bool showSideQuest = tutorialStep == EarlyTutorialStep.Complete && activeSideQuestIds.Count > 0;
+        float panelHeight = tutorialStep != EarlyTutorialStep.Complete || ActiveQuest == null
+            ? 120f : showSideQuest ? 198f : 164f;
         Rect questPanel = new(width - hud.ScreenMargin - extraMargin - sideWidth,
             hud.ScreenMargin + extraMargin, sideWidth, panelHeight);
         string questCaption = tutorialStep != EarlyTutorialStep.Complete ? "현재 목표" : "현재 퀘스트";
@@ -505,9 +720,15 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
                 ActiveQuest.Title, FishingUiTheme.OverlayTitle, FishingUiTheme.Cream);
             FishingUiTheme.DrawOutlinedLabel(new Rect(questPanel.x, questPanel.y + 80f, questPanel.width, 46f),
                 ActiveQuest.Description, FishingUiTheme.OverlayDescription, FishingUiTheme.Cream);
+            if (showSideQuest)
+                FishingUiTheme.DrawOutlinedLabel(new Rect(questPanel.x, questPanel.y + 127f, questPanel.width, 28f),
+                    GetActiveSideSummary(), FishingUiTheme.OverlaySmall, FishingUiTheme.Cream);
             string progressUnit = ActiveQuest.Goal == EarlyQuestGoal.RepayDebt ? " G" : "";
+            string progressText = ActiveQuest.Goal == EarlyQuestGoal.RepayAllDebt && playerDebt != null
+                ? $"남은 빚 {playerDebt.RemainingDebt:N0} / {playerDebt.InitialDebt:N0} G   ·   보상 게임 클리어"
+                : $"진행 {QuestProgress:N0} / {ActiveQuest.TargetAmount:N0}{progressUnit}   ·   보상 {ActiveQuest.RewardGold:N0} G";
             FishingUiTheme.DrawOutlinedLabel(new Rect(questPanel.x, questPanel.yMax - 31f, questPanel.width, 28f),
-                $"진행 {questProgress:N0} / {ActiveQuest.TargetAmount:N0}{progressUnit}   ·   보상 {ActiveQuest.RewardGold:N0} G",
+                progressText,
                 FishingUiTheme.OverlaySmall, FishingUiTheme.AccentBright);
         }
         else
@@ -517,6 +738,15 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
             FishingUiTheme.DrawOutlinedLabel(new Rect(questPanel.x, questPanel.y + 81f, questPanel.width, 29f),
                 "더 좋은 낚시터에 갈 준비가 되었습니다.", FishingUiTheme.OverlaySmall, FishingUiTheme.Cream);
         }
+    }
+
+    private string GetActiveSideSummary()
+    {
+        EarlyQuestDefinition side = activeSideQuestIds.Count > 0 ? FindQuest(activeSideQuestIds[0]) : null;
+        if (side == null) return "";
+        QuestRuntimeSaveData state = GetState(side.Id);
+        string suffix = activeSideQuestIds.Count > 1 ? $"  외 {activeSideQuestIds.Count - 1}개" : "";
+        return $"서브 · {side.Title}  {state.CurrentProgress:N0}/{side.TargetAmount:N0}{suffix}";
     }
 
     private string CondensedTutorialMessage => tutorialStep switch

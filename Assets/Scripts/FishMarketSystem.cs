@@ -28,6 +28,7 @@ public sealed class FishMarketSystem : MonoBehaviour
     public string StatusMessage => statusMessage;
     public int TotalSaleValue => CalculateTotalSaleValue();
     public event System.Action<int, int> FishSold;
+    public event System.Action<FishDefinition, int, int> DetailedFishSold;
     public event System.Action<int, int, bool> SaleCompleted;
 
     public void Setup(
@@ -117,6 +118,7 @@ public sealed class FishMarketSystem : MonoBehaviour
         wallet.AddMoney(earned);
         audioDirector?.PlaySell(false);
         statusMessage = $"{fish.DisplayName} {soldCount}마리 판매 완료!  +{earned:N0} G";
+        DetailedFishSold?.Invoke(fish, soldCount, earned);
         FishSold?.Invoke(soldCount, earned);
         SaleCompleted?.Invoke(soldCount, earned, false);
         return true;
@@ -132,12 +134,15 @@ public sealed class FishMarketSystem : MonoBehaviour
 
         int earned = 0;
         int totalSold = 0;
+        var soldStacks = new List<(FishDefinition fish, int count, int value)>();
         foreach (FishDefinition fish in catalog)
         {
             if (fish == null) continue;
             int soldCount = inventory.RemoveAll(fish.Id);
+            int stackValue = SafeSaleValue(soldCount, fish.SalePrice);
             totalSold += soldCount;
-            earned = (int)System.Math.Min(int.MaxValue, (long)earned + SafeSaleValue(soldCount, fish.SalePrice));
+            earned = (int)System.Math.Min(int.MaxValue, (long)earned + stackValue);
+            if (soldCount > 0) soldStacks.Add((fish, soldCount, stackValue));
         }
 
         if (earned <= 0)
@@ -147,6 +152,11 @@ public sealed class FishMarketSystem : MonoBehaviour
         }
 
         wallet.AddMoney(earned);
+        for (int i = 0; i < soldStacks.Count; i++)
+        {
+            (FishDefinition fish, int count, int value) stack = soldStacks[i];
+            DetailedFishSold?.Invoke(stack.fish, stack.count, stack.value);
+        }
         audioDirector?.PlaySell(true);
         statusMessage = $"모든 물고기 판매 완료!  +{earned:N0} G";
         FishSold?.Invoke(totalSold, earned);
@@ -170,7 +180,7 @@ public sealed class FishMarketSystem : MonoBehaviour
     private void OnGUI()
     {
         if (player == null || marketTarget == null) return;
-        float uiScale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float uiScale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         logicalScreenWidth = Screen.width / uiScale;

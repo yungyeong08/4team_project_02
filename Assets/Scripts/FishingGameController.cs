@@ -171,14 +171,15 @@ public sealed class FishingGameController : MonoBehaviour
 
         earlyGameProgress = gameObject.AddComponent<EarlyGameQuestSystem>();
         earlyGameProgress.Setup(player.transform, wallet, map.GetFishingSpot(EarlyGameQuestSystem.FirstLakeId),
-            map.FishMarket, map.FishingShop, playerDebt);
+            map.FishMarket, map.FishingShop, playerDebt, rodInventory);
         playerDebt.DebtRepaid += earlyGameProgress.NotifyDebtRepaid;
         earlyGameProgress.QuestCompleted += (_, _) => audioDirector?.PlayQuestCompleteDelayed();
         shopSystem.RodPurchased += earlyGameProgress.NotifyRodPurchased;
-        fishMarketSystem.FishSold += (soldCount, _) => earlyGameProgress.NotifyFishSold(soldCount);
+        fishMarketSystem.DetailedFishSold += earlyGameProgress.NotifyFishSold;
 
         areaProgress = gameObject.AddComponent<FishingAreaProgress>();
         areaProgress.Setup(map.FishingSpots, earlyGameProgress);
+        areaProgress.AreaEntered += earlyGameProgress.NotifyAreaEntered;
         map.SetAreaProgress(areaProgress);
 
         achievementSystem = gameObject.AddComponent<AchievementSystem>();
@@ -451,7 +452,7 @@ public sealed class FishingGameController : MonoBehaviour
             string caughtSpotId = activeFishingSpot != null ? activeFishingSpot.Id : "";
             string usedRodId = rodInventory != null ? rodInventory.EquippedRodId : "";
             newFishResult = fishInventory.Add(currentFish.Id);
-            earlyGameProgress?.NotifyFishCaught(caughtSpotId, usedRodId);
+            earlyGameProgress?.NotifyFishCaught(currentFish.Id, currentFish.Rarity, caughtSpotId, usedRodId);
             if (activeFishingSpot != null) FishingWorldFx.SpawnCatchSplash(activeFishingSpot.BobberPosition);
         }
         achievementSystem?.NotifyFishingResolved(caughtFish ? FishingResolution.Success :
@@ -588,8 +589,8 @@ public sealed class FishingGameController : MonoBehaviour
             $"포획 {Mathf.RoundToInt(progress * 100)}%", FishingUiTheme.Small);
         GUI.Label(new Rect(progressBar.xMax - 180f, progressBar.y - 25f, 180f, 22f),
             $"도주 위험 {Mathf.RoundToInt(escape * 100)}%", FishingUiTheme.SmallCentered);
-        GUI.Label(new Rect(progressBar.x, progressBar.yMax + 14f, progressBar.width, 24f),
-            "SPACE  누르면 오른쪽 · 놓으면 왼쪽", FishingUiTheme.SmallCentered);
+        GUI.Label(new Rect(progressBar.x, progressBar.yMax + 12f, progressBar.width, 30f),
+            "SPACE  누르면 오른쪽 · 놓으면 왼쪽", FishingUiTheme.MiniGameHint);
         GUI.color = previousColor;
     }
 

@@ -73,23 +73,23 @@ public static class FishingPreviewTools
         DebtConfig debtConfig = EnsureDebtConfig();
         if (balance.Fish == null || balance.Fish.Count == 0) throw new System.InvalidOperationException("Fish catalog is empty.");
         if (balance.Rods == null || balance.Rods.Count < 2) throw new System.InvalidOperationException("Rod catalog needs a default rod and purchasable upgrades.");
-        if (questConfig.Quests == null || questConfig.Quests.Count != 6)
-            throw new System.InvalidOperationException("The first-area quest line must contain six quests.");
+        if (questConfig.Quests == null || questConfig.Quests.Count != 22)
+            throw new System.InvalidOperationException("The finalized quest config must contain 18 main and 4 side quests.");
         if (achievementConfig.Achievements == null || achievementConfig.Achievements.Count != 27)
             throw new System.InvalidOperationException("Achievement config must contain the requested 27 achievements.");
         if (debtConfig.InitialDebt != 30000)
             throw new System.InvalidOperationException("Initial debt must be configured to 30,000G.");
-        EarlyQuestDefinition firstCatchQuest = questConfig.Quests.Find(quest => quest.Id == "first_catch");
-        EarlyQuestDefinition firstSaleQuest = questConfig.Quests.Find(quest => quest.Id == "first_sale");
-        EarlyQuestDefinition rodUpgradeQuest = questConfig.Quests.Find(quest => quest.Id == "rod_upgrade");
-        EarlyQuestDefinition useNewRodQuest = questConfig.Quests.Find(quest => quest.Id == "use_new_rod");
-        EarlyQuestDefinition beginnerQuest = questConfig.Quests.Find(quest => quest.Id == "beginner_angler");
-        EarlyQuestDefinition debtQuest = questConfig.Quests.Find(quest => quest.Id == "repay_debt");
-        if (firstCatchQuest?.NextQuestId != "first_sale" || firstSaleQuest?.NextQuestId != "rod_upgrade" ||
-            rodUpgradeQuest?.NextQuestId != "use_new_rod" || useNewRodQuest?.NextQuestId != "beginner_angler" ||
-            beginnerQuest?.NextQuestId != "repay_debt" || debtQuest?.Goal != EarlyQuestGoal.RepayDebt ||
-            debtQuest.TargetAmount != 500 || !string.IsNullOrEmpty(debtQuest.NextQuestId))
-            throw new System.InvalidOperationException("The opening quest chain must end with a 500G debt repayment objective.");
+        for (int i = 1; i <= 18; i++)
+        {
+            string prefix = $"main_{i:00}_";
+            EarlyQuestDefinition quest = questConfig.Quests.Find(candidate => candidate != null && candidate.Id.StartsWith(prefix));
+            if (quest == null || quest.Type != QuestType.Main)
+                throw new System.InvalidOperationException($"Main Quest {i:00} is missing.");
+            if (i < 18 && (string.IsNullOrWhiteSpace(quest.NextQuestId) || !quest.NextQuestId.StartsWith($"main_{i + 1:00}_")))
+                throw new System.InvalidOperationException($"Main Quest {i:00} does not point to the next quest.");
+        }
+        if (questConfig.Quests.FindAll(quest => quest != null && quest.Type == QuestType.Side).Count != 4)
+            throw new System.InvalidOperationException("The finalized quest config must contain four NPC side quests.");
 
         var fishIds = new System.Collections.Generic.HashSet<string>();
         var rarities = new System.Collections.Generic.HashSet<FishRarity>();
@@ -186,22 +186,65 @@ public static class FishingPreviewTools
             PlayerDebt debt = validationObject.AddComponent<PlayerDebt>();
             debt.InitializeNewGame(5000);
             EarlyGameQuestSystem quests = validationObject.AddComponent<EarlyGameQuestSystem>();
-            quests.Setup(validationObject.transform, wallet, FishingMapConfig.CreateDefaultSpots()[0], null, null, debt);
+            quests.Setup(validationObject.transform, wallet, FishingMapConfig.CreateDefaultSpots()[0], null, null, debt, rods);
             debt.DebtRepaid += quests.NotifyDebtRepaid;
-            quests.NotifyFishCaught(EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishSold(1);
-            quests.NotifyRodPurchased(EarlyGameQuestSystem.UpgradeRodId);
-            for (int i = 0; i < 2; i++) quests.NotifyFishCaught(EarlyGameQuestSystem.FirstLakeId, EarlyGameQuestSystem.UpgradeRodId);
-            for (int i = 0; i < 3; i++) quests.NotifyFishCaught(EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            for (int i = 0; i < 2; i++)
+                quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, EarlyGameQuestSystem.UpgradeRodId);
+            for (int i = 0; i < 3; i++)
+                quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishSold(5);
             if (quests.ActiveQuest?.Goal != EarlyQuestGoal.RepayDebt)
-                throw new System.InvalidOperationException("Debt objective did not activate after the fishing quests.");
+                throw new System.InvalidOperationException("Finalized Quest 04 did not activate after catch and sale objectives.");
             if (debt.TryRepay(wallet, 100) != 100 || quests.QuestProgress != 100 ||
                 debt.TryRepay(wallet, 200) != 200 || quests.QuestProgress != 300 ||
                 debt.TryRepay(wallet, 200) != 200)
                 throw new System.InvalidOperationException("Debt repayment event progress did not accumulate 100 + 200 + 200.");
-            if (!quests.NextRegionReady || quests.ActiveQuest != null || quests.CompletedQuestIds.Count != 6 ||
-                debt.RemainingDebt != 4500 || debt.LifetimeRepaid != 500 || wallet.Balance != 2450)
-                throw new System.InvalidOperationException("Debt quest completion, rewards, or debt balance failed.");
+            quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishCaught("validation_b", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishCaught("validation_c", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            if (quests.ActiveQuest?.Id != "main_06_skill" || quests.CompletedQuestIds.Count != 5 ||
+                debt.RemainingDebt != 4500 || debt.LifetimeRepaid != 500 || wallet.Balance != 2800)
+                throw new System.InvalidOperationException("Finalized Quest 01-05 progression, unique fish, rewards, or debt balance failed.");
+
+            for (int i = 0; i < 10; i++)
+                quests.NotifyFishCaught("repeat", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishSold(10);
+            if (quests.ActiveQuest?.Id != "main_09_new_area" || !quests.IsQuestCompleted("main_08_better_gear"))
+                throw new System.InvalidOperationException("Catch, sale, and owned second-rod objectives did not advance Quest 06-08.");
+            quests.NotifyAreaEntered(EarlyGameQuestSystem.SecondLakeId);
+            for (int i = 0; i < 5; i++)
+                quests.NotifyFishCaught("deep_repeat", FishRarity.Uncommon, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishCaught("rare_a", FishRarity.Rare, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishCaught("rare_b", FishRarity.Rare, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
+            if (debt.TryRepay(wallet, 2000) != 2000)
+                throw new System.InvalidOperationException("Quest 12 debt transaction failed.");
+            for (int i = 0; i < 30; i++)
+                quests.NotifyFishCaught("skilled_repeat", FishRarity.Common, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
+            if (!rods.TryAddAndEquip(EarlyGameQuestSystem.ThirdRodId))
+                throw new System.InvalidOperationException("Third rod setup failed.");
+            quests.NotifyRodPurchased(EarlyGameQuestSystem.ThirdRodId);
+            quests.NotifyAreaEntered(EarlyGameQuestSystem.ThirdLakeId);
+            for (int i = 0; i < 8; i++)
+                quests.NotifyFishCaught("legend_trace_" + i, FishRarity.Rare, EarlyGameQuestSystem.ThirdLakeId, EarlyGameQuestSystem.ThirdRodId);
+            if (quests.ActiveQuest?.Id != "main_17_legend" || quests.GetQuestProgress("main_16_legend_trace") != 8)
+                throw new System.InvalidOperationException("Quest 13-16 progression failed.");
+
+            // The current catalog intentionally has no Legendary fish. A synthetic event proves the prepared hook only.
+            quests.NotifyFishCaught("future_legendary", FishRarity.Legendary,
+                EarlyGameQuestSystem.ThirdLakeId, EarlyGameQuestSystem.ThirdRodId);
+            int finalDebt = debt.RemainingDebt;
+            if (debt.TryRepay(wallet, finalDebt) != finalDebt)
+                throw new System.InvalidOperationException("Final debt repayment failed.");
+            if (!quests.NextRegionReady || quests.ActiveQuest != null || quests.CompletedQuestIds.Count != 18 ||
+                !quests.IsQuestRewardGranted("main_18_final_debt") || !debt.IsGameCleared)
+                throw new System.InvalidOperationException("Quest 17-18, one-time reward state, or game clear failed.");
+
+            int moneyBeforeRestore = wallet.Balance;
+            EarlyGameProgressSaveData questRoundTrip = JsonUtility.FromJson<EarlyGameProgressSaveData>(
+                JsonUtility.ToJson(quests.CreateSnapshot()));
+            quests.Restore(questRoundTrip);
+            if (quests.CompletedQuestIds.Count != 18 || wallet.Balance != moneyBeforeRestore)
+                throw new System.InvalidOperationException("Quest save/load duplicated rewards or lost completed quests.");
         }
         finally
         {
@@ -209,8 +252,49 @@ public static class FishingPreviewTools
         }
 
         ValidateContentExpansion(balance, achievementConfig, debtConfig);
+        ValidateNpcSideQuests();
 
-        Debug.Log("PROGRESSION_VALIDATION_OK: fishing, sales, rods, 30,000G debt, 27 achievements, areas, rewards, and save data verified.");
+        Debug.Log("PROGRESSION_VALIDATION_OK: 18 main quests, 4 concurrent NPC side quests, quantity sales, unique fish, rods, areas, debt, rewards, and save data verified.");
+    }
+
+    private static void ValidateNpcSideQuests()
+    {
+        var go = new GameObject("Side Quest Validation (Temporary)");
+        try
+        {
+            PlayerWallet wallet = go.AddComponent<PlayerWallet>();
+            wallet.Initialize(0);
+            PlayerDebt debt = go.AddComponent<PlayerDebt>();
+            debt.InitializeNewGame(5000);
+            FishingRodInventory rods = go.AddComponent<FishingRodInventory>();
+            rods.EnsureDefaultRod();
+            EarlyGameQuestSystem quests = go.AddComponent<EarlyGameQuestSystem>();
+            quests.Setup(go.transform, wallet, FishingMapConfig.CreateDefaultSpots()[0], null, null, debt, rods);
+            if (!quests.TryAcceptQuest("side_veteran_practice", "VeteranFisher") ||
+                !quests.TryAcceptQuest("side_veteran_proof", "VeteranFisher") ||
+                !quests.TryAcceptQuest("side_merchant_order", "FishMerchant") ||
+                !quests.TryAcceptQuest("side_merchant_special", "FishMerchant"))
+                throw new System.InvalidOperationException("NPC side quest acceptance failed.");
+
+            for (int i = 0; i < 4; i++)
+                quests.NotifyFishCaught("side_common_" + i, FishRarity.Common,
+                    EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishCaught("side_rare", FishRarity.Rare,
+                EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
+            quests.NotifyFishSold(new FishDefinition { Id = "side_uncommon", Rarity = FishRarity.Uncommon }, 3, 300);
+            quests.NotifyFishSold(new FishDefinition { Id = "side_common", Rarity = FishRarity.Common }, 2, 100);
+
+            if (quests.ActiveSideQuestIds.Count != 0 || quests.QuestProgress != 0 ||
+                !quests.IsQuestCompleted("side_veteran_practice") ||
+                !quests.IsQuestCompleted("side_veteran_proof") ||
+                !quests.IsQuestCompleted("side_merchant_order") ||
+                !quests.IsQuestCompleted("side_merchant_special") || wallet.Balance != 1800)
+                throw new System.InvalidOperationException("Concurrent main/side quest progression, rarity sale, or rewards failed.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
     }
 
     private static void ValidateContentExpansion(FishingBalanceConfig balance, AchievementConfig achievementConfig, DebtConfig debtConfig)

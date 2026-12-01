@@ -19,6 +19,7 @@ public sealed class FishingAreaProgress : MonoBehaviour
     public string CurrentAreaId { get; private set; }
     public event Action ProgressChanged;
     public event Action<string> AreaUnlocked;
+    public event Action<string> AreaEntered;
 
     public void Setup(IReadOnlyList<FishingSpotDefinition> definitions, EarlyGameQuestSystem questSystem)
     {
@@ -56,6 +57,7 @@ public sealed class FishingAreaProgress : MonoBehaviour
     {
         if (!IsUnlocked(areaId) || CurrentAreaId == areaId) return;
         CurrentAreaId = areaId;
+        AreaEntered?.Invoke(areaId);
         ProgressChanged?.Invoke();
     }
 
@@ -79,6 +81,7 @@ public sealed class FishingAreaProgress : MonoBehaviour
                 if (areas.Exists(candidate => candidate.Id == id)) unlockedIds.Add(id);
         CurrentAreaId = IsUnlocked(saved?.CurrentAreaId) ? saved.CurrentAreaId :
             areas.Find(candidate => unlockedIds.Contains(candidate.Id))?.Id ?? "";
+        if (!string.IsNullOrWhiteSpace(CurrentAreaId)) AreaEntered?.Invoke(CurrentAreaId);
         ProgressChanged?.Invoke();
     }
 

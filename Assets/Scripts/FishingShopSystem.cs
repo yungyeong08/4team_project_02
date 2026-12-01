@@ -137,7 +137,7 @@ public sealed class FishingShopSystem : MonoBehaviour
     private void OnGUI()
     {
         if (player == null || shopTarget == null) return;
-        float uiScale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
+        float uiScale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         logicalScreenWidth = Screen.width / uiScale;
@@ -193,7 +193,7 @@ public sealed class FishingShopSystem : MonoBehaviour
             "더 좋은 낚싯대로 어려운 물고기에 도전하세요", FishingUiTheme.Small);
 
         var viewRect = new Rect(panel.x + 20f, panel.y + 108f, panel.width - 40f, panel.height - 174f);
-        int productCount = rodCatalog != null ? Mathf.Min(2, rodCatalog.Count) : 0;
+        int productCount = rodCatalog?.Count ?? 0;
         float contentHeight = Mathf.Max(viewRect.height - 4f, productCount * 126f);
         scrollPosition = GUI.BeginScrollView(viewRect, scrollPosition, new Rect(0f, 0f, viewRect.width - 18f, contentHeight));
         if (rodCatalog != null)
