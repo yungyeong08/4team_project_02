@@ -32,6 +32,39 @@ public sealed class PlayerProgressUI : MonoBehaviour
     private bool modalClosing;
     private string repaymentInput = "1000";
     private float gameClearNoticeTimer;
+    private Texture2D inventoryPanelTexture;
+    private Texture2D encyclopediaPanelTexture;
+    private Texture2D stopPanelTexture;
+
+    // Menu-only palette. Keeping these styles local prevents the HUD, quest UI, and
+    // fishing minigame from changing when the three art-backed panels are restyled.
+    private static readonly Color MenuInk = new(.055f, .075f, .07f, .98f);
+    private static readonly Color MenuSurface = new(.105f, .145f, .125f, .96f);
+    private static readonly Color MenuSurfaceRaised = new(.16f, .20f, .15f, .97f);
+    private static readonly Color MenuBorder = new(.52f, .37f, .23f, .90f);
+    private static readonly Color MenuBorderSoft = new(.30f, .25f, .18f, .82f);
+    private static readonly Color MenuCream = new(.95f, .83f, .57f, 1f);
+    private static readonly Color MenuMuted = new(.69f, .62f, .46f, 1f);
+    private static readonly Color MenuGold = new(.91f, .64f, .24f, 1f);
+    private static readonly Color MenuMint = new(.31f, .45f, .32f, 1f);
+    private static readonly Color MenuMintBright = new(.53f, .65f, .42f, 1f);
+    private static readonly Color MenuDanger = new(.29f, .20f, .12f, 1f);
+    private static readonly Color MenuDangerHover = new(.40f, .29f, .18f, 1f);
+    private GUIStyle menuButtonText;
+    private GUIStyle menuCloseButtonText;
+    private GUIStyle menuTextField;
+    private GUIStyle menuVerticalScrollbar;
+    private GUIStyle menuVerticalScrollbarThumb;
+    private GUIStyle menuScrollbarButton;
+    private GUIStyle previousVerticalScrollbarThumb;
+    private GUIStyle previousVerticalScrollbarUpButton;
+    private GUIStyle previousVerticalScrollbarDownButton;
+    private bool menuScrollStyleActive;
+    private Texture2D menuTextFieldTexture;
+    private Texture2D menuScrollTrackTexture;
+    private Texture2D menuScrollThumbTexture;
+    private Texture2D menuScrollThumbHoverTexture;
+    private Texture2D menuScrollThumbPressedTexture;
 
     public bool IsBlockingGameplay => windowMode != WindowMode.None;
     public bool IsInventoryOpen => windowMode == WindowMode.Inventory;
@@ -70,6 +103,13 @@ public sealed class PlayerProgressUI : MonoBehaviour
     }
 
     public void SetAudio(FishingAudioDirector audio) => audioDirector = audio;
+
+    public void SetPanelTextures(Texture2D inventory, Texture2D encyclopedia, Texture2D stop)
+    {
+        inventoryPanelTexture = inventory;
+        encyclopediaPanelTexture = encyclopedia;
+        stopPanelTexture = stop;
+    }
 
     private void OnBalanceChanged(int newBalance)
     {
@@ -159,6 +199,7 @@ public sealed class PlayerProgressUI : MonoBehaviour
         float screenWidth = Screen.width / uiScale;
         float screenHeight = Screen.height / uiScale;
         FishingUiTheme.Ensure();
+        EnsureMenuStyles();
 
         if (windowMode == WindowMode.None)
         {
@@ -252,7 +293,7 @@ public sealed class PlayerProgressUI : MonoBehaviour
         FishingUiTheme.DrawPanel(panel);
         float plateWidth = Mathf.Min(430f, panel.width - 180f);
         FishingUiTheme.DrawTitlePlate(new Rect(panel.x + (panel.width - plateWidth) * .5f, panel.y - 14f, plateWidth, 56f), title);
-        if (FishingUiTheme.StyledButton(new Rect(panel.xMax - 59f, panel.y + 15f, 40f, 36f), "×", danger: true))
+        if (DrawMenuButton(new Rect(panel.xMax - 59f, panel.y + 15f, 40f, 36f), "×", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             CloseWindow();
@@ -260,38 +301,278 @@ public sealed class PlayerProgressUI : MonoBehaviour
         return panel;
     }
 
+    private Rect BeginArtPanel(float screenWidth, float screenHeight, string title, Texture2D texture,
+        Vector2 nativeSize, Rect titleRect, Rect closeRect, out float artScale)
+    {
+        float maxWidth = Mathf.Max(1f, screenWidth - 30f);
+        float maxHeight = Mathf.Max(1f, screenHeight - 30f);
+        artScale = Mathf.Min(1f, Mathf.Min(maxWidth / nativeSize.x, maxHeight / nativeSize.y));
+        float width = nativeSize.x * artScale;
+        float height = nativeSize.y * artScale;
+        var panel = new Rect((screenWidth - width) * .5f, (screenHeight - height) * .5f, width, height);
+
+        FishingUiTheme.DrawPanel(panel);
+        if (texture != null)
+            GUI.DrawTexture(panel, texture, ScaleMode.StretchToFill, true);
+
+        FishingUiTheme.DrawOutlinedLabel(ArtRect(panel, artScale, titleRect), title,
+            FishingUiTheme.Title, FishingUiTheme.Cream);
+        if (closeRect.width > 0f && DrawMenuButton(ArtRect(panel, artScale, closeRect), "×", MenuButtonTone.Danger))
+        {
+            audioDirector?.PlayUiClick();
+            CloseWindow();
+        }
+        return panel;
+    }
+
+    private static Rect ArtRect(Rect panel, float scale, Rect designRect)
+        => new(panel.x + designRect.x * scale, panel.y + designRect.y * scale,
+            designRect.width * scale, designRect.height * scale);
+
+    private enum MenuButtonTone { Standard, Primary, Danger }
+
+    private void EnsureMenuStyles()
+    {
+        if (menuButtonText != null) return;
+
+        menuButtonText = new GUIStyle(FishingUiTheme.BodyCentered)
+        {
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip
+        };
+        menuCloseButtonText = new GUIStyle(menuButtonText) { fontSize = 22, fontStyle = FontStyle.Bold };
+        menuTextFieldTexture = MakeMenuTexture(MenuInk, "Menu Text Field");
+        menuScrollTrackTexture = MakeMenuTexture(new Color(.055f, .075f, .07f, .96f), "Menu Scroll Track");
+        menuScrollThumbTexture = MakeMenuTexture(new Color(.51f, .37f, .25f, 1f), "Menu Scroll Thumb");
+        menuScrollThumbHoverTexture = MakeMenuTexture(new Color(.65f, .49f, .32f, 1f), "Menu Scroll Thumb Hover");
+        menuScrollThumbPressedTexture = MakeMenuTexture(new Color(.40f, .29f, .20f, 1f), "Menu Scroll Thumb Pressed");
+        menuTextField = new GUIStyle(GUI.skin.textField)
+        {
+            font = FishingUiTheme.Body.font,
+            fontSize = 16,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(12, 12, 6, 6),
+            border = new RectOffset(1, 1, 1, 1)
+        };
+        menuTextField.normal.background = menuTextFieldTexture;
+        menuTextField.normal.textColor = MenuCream;
+        menuTextField.focused.background = menuTextFieldTexture;
+        menuTextField.focused.textColor = MenuCream;
+
+        menuVerticalScrollbar = new GUIStyle(GUI.skin.verticalScrollbar)
+        {
+            fixedWidth = 12f,
+            margin = new RectOffset(3, 1, 2, 2),
+            border = new RectOffset(3, 3, 3, 3)
+        };
+        menuVerticalScrollbar.normal.background = menuScrollTrackTexture;
+        menuVerticalScrollbar.hover.background = menuScrollTrackTexture;
+        menuVerticalScrollbar.active.background = menuScrollTrackTexture;
+        menuVerticalScrollbarThumb = new GUIStyle(GUI.skin.verticalScrollbarThumb)
+        {
+            fixedWidth = 10f,
+            margin = new RectOffset(1, 1, 3, 3),
+            border = new RectOffset(3, 3, 3, 3)
+        };
+        menuVerticalScrollbarThumb.normal.background = menuScrollThumbTexture;
+        menuVerticalScrollbarThumb.hover.background = menuScrollThumbHoverTexture;
+        menuVerticalScrollbarThumb.active.background = menuScrollThumbPressedTexture;
+        menuScrollbarButton = new GUIStyle(GUIStyle.none) { fixedHeight = 0f, fixedWidth = 0f };
+    }
+
+    private static Texture2D MakeMenuTexture(Color color, string textureName)
+    {
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            name = textureName,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        texture.SetPixel(0, 0, color);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    private static void DrawMenuFrame(Rect rect, Color fill, Color border, float borderWidth = 2f)
+    {
+        borderWidth = Mathf.Max(1f, borderWidth);
+        FishingUiTheme.DrawFlatRect(rect, border);
+        Rect inner = new(rect.x + borderWidth, rect.y + borderWidth,
+            rect.width - borderWidth * 2f, rect.height - borderWidth * 2f);
+        FishingUiTheme.DrawFlatRect(inner, fill);
+        FishingUiTheme.DrawFlatRect(new Rect(inner.x, inner.y, inner.width, 1f),
+            new Color(.95f, .78f, .48f, .16f));
+        FishingUiTheme.DrawFlatRect(new Rect(inner.x, inner.yMax - 2f, inner.width, 2f),
+            new Color(.035f, .04f, .03f, .48f));
+    }
+
+    private static void DrawMenuCard(Rect rect, Color accent, bool selected = false, bool alternate = false)
+    {
+        DrawMenuFrame(rect, selected ? MenuSurfaceRaised : alternate ? MenuInk : MenuSurface,
+            selected ? Color.Lerp(MenuBorder, accent, .45f) : MenuBorderSoft);
+        FishingUiTheme.DrawFlatRect(new Rect(rect.x + 4f, rect.y + 4f, 5f, rect.height - 8f), accent);
+    }
+
+    private bool DrawMenuButton(Rect rect, string text, MenuButtonTone tone = MenuButtonTone.Standard)
+    {
+        bool enabled = GUI.enabled;
+        bool hovered = enabled && rect.Contains(Event.current.mousePosition);
+        bool pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        Color fill;
+        Color border;
+        if (!enabled)
+        {
+            fill = new Color(.17f, .14f, .10f, .96f);
+            border = new Color(.34f, .28f, .19f, .75f);
+        }
+        else if (tone == MenuButtonTone.Danger)
+        {
+            fill = hovered ? MenuDangerHover : MenuDanger;
+            border = hovered ? new Color(.72f, .56f, .35f, 1f) : new Color(.56f, .42f, .27f, 1f);
+        }
+        else if (tone == MenuButtonTone.Primary)
+        {
+            fill = hovered ? new Color(.47f, .34f, .20f, 1f) : new Color(.43f, .30f, .17f, 1f);
+            border = hovered ? new Color(.88f, .72f, .47f, 1f) : new Color(.77f, .61f, .37f, 1f);
+        }
+        else
+        {
+            fill = hovered ? new Color(.46f, .34f, .22f, 1f) : new Color(.37f, .27f, .17f, 1f);
+            border = hovered ? new Color(.78f, .62f, .40f, 1f) : new Color(.63f, .47f, .29f, 1f);
+        }
+
+        if (pressed) fill = Color.Lerp(fill, new Color(.20f, .14f, .08f, 1f), .34f);
+        DrawMenuFrame(rect, fill, border);
+        bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        GUIStyle textStyle = text == "×" ? menuCloseButtonText : menuButtonText;
+        FishingUiTheme.ColoredLabel(rect, text, textStyle, enabled ? MenuCream : MenuMuted);
+        return clicked;
+    }
+
+    private bool DrawMenuTab(Rect rect, string text, bool selected)
+    {
+        bool hovered = rect.Contains(Event.current.mousePosition);
+        Color fill = selected ? new Color(.46f, .32f, .18f, 1f) : hovered
+            ? new Color(.35f, .25f, .15f, 1f)
+            : new Color(.23f, .18f, .12f, 1f);
+        DrawMenuFrame(rect, fill, selected ? new Color(.77f, .65f, .40f, 1f) : MenuBorderSoft);
+        if (selected)
+            FishingUiTheme.DrawFlatRect(new Rect(rect.x + 5f, rect.yMax - 4f, rect.width - 10f, 3f), MenuCream);
+        bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        FishingUiTheme.ColoredLabel(rect, text, menuButtonText, selected ? MenuCream : MenuMuted);
+        return clicked;
+    }
+
+    private static void DrawMenuMoneyChip(Rect rect, int amount)
+    {
+        DrawMenuFrame(rect, MenuInk, new Color(.43f, .34f, .20f, .95f));
+        FishingUiTheme.DrawFlatRect(new Rect(rect.x + 10f, rect.center.y - 7f, 14f, 14f), MenuGold);
+        FishingUiTheme.DrawFlatRect(new Rect(rect.x + 14f, rect.center.y - 3f, 6f, 6f), new Color(.48f, .27f, .11f, 1f));
+        FishingUiTheme.ColoredLabel(new Rect(rect.x + 32f, rect.y, rect.width - 40f, rect.height),
+            $"{amount:N0} G", FishingUiTheme.Heading, MenuGold);
+    }
+
+    private static void DrawMenuBadge(Rect rect, string text, Color accent, Color? textColor = null)
+    {
+        DrawMenuFrame(rect, MenuInk, MenuBorderSoft, 1f);
+        FishingUiTheme.DrawFlatRect(new Rect(rect.x + 4f, rect.y + 4f, 4f, rect.height - 8f), accent);
+        FishingUiTheme.ColoredLabel(new Rect(rect.x + 11f, rect.y, rect.width - 15f, rect.height),
+            text, FishingUiTheme.SmallCentered, textColor ?? accent);
+    }
+
+    private static void DrawMenuProgressBar(Rect rect, float value, string label)
+    {
+        value = Mathf.Clamp01(value);
+        DrawMenuFrame(rect, MenuInk, MenuBorderSoft, 1f);
+        Rect inner = new(rect.x + 4f, rect.y + 4f, rect.width - 8f, rect.height - 8f);
+        if (value > 0f)
+            FishingUiTheme.DrawFlatRect(new Rect(inner.x, inner.y, inner.width * value, inner.height), MenuMint);
+        FishingUiTheme.ColoredLabel(rect, label, FishingUiTheme.SmallCentered, MenuCream);
+    }
+
+    private static void DrawMenuIconFrame(Rect rect, Texture texture, Color swatch, Color? tint = null)
+    {
+        DrawMenuFrame(rect, MenuInk, MenuBorderSoft, 1f);
+        Rect inner = new(rect.x + 6f, rect.y + 6f, rect.width - 12f, rect.height - 12f);
+        if (texture != null)
+        {
+            Color previousColor = GUI.color;
+            GUI.color = tint ?? Color.white;
+            GUI.DrawTexture(inner, texture, ScaleMode.ScaleToFit, true);
+            GUI.color = previousColor;
+        }
+        else FishingUiTheme.DrawFlatRect(inner, swatch);
+    }
+
+    private Vector2 BeginMenuScrollView(Rect position, Vector2 current, Rect content)
+    {
+        previousVerticalScrollbarThumb = GUI.skin.verticalScrollbarThumb;
+        previousVerticalScrollbarUpButton = GUI.skin.verticalScrollbarUpButton;
+        previousVerticalScrollbarDownButton = GUI.skin.verticalScrollbarDownButton;
+        GUI.skin.verticalScrollbarThumb = menuVerticalScrollbarThumb;
+        GUI.skin.verticalScrollbarUpButton = menuScrollbarButton;
+        GUI.skin.verticalScrollbarDownButton = menuScrollbarButton;
+        menuScrollStyleActive = true;
+        return GUI.BeginScrollView(position, current, content, GUIStyle.none, menuVerticalScrollbar);
+    }
+
+    private void EndMenuScrollView()
+    {
+        GUI.EndScrollView();
+        if (!menuScrollStyleActive) return;
+        GUI.skin.verticalScrollbarThumb = previousVerticalScrollbarThumb;
+        GUI.skin.verticalScrollbarUpButton = previousVerticalScrollbarUpButton;
+        GUI.skin.verticalScrollbarDownButton = previousVerticalScrollbarDownButton;
+        menuScrollStyleActive = false;
+    }
+
+    private static Color GetMenuRarityColor(FishRarity rarity) => rarity switch
+    {
+        FishRarity.Common => new Color(.74f, .75f, .68f, 1f),
+        FishRarity.Uncommon => new Color(.36f, .63f, .47f, 1f),
+        FishRarity.Rare => new Color(.35f, .56f, .72f, 1f),
+        FishRarity.Epic => new Color(.57f, .43f, .65f, 1f),
+        FishRarity.Legendary => MenuGold,
+        _ => MenuMuted
+    };
+
     private void DrawInventory(float screenWidth, float screenHeight)
     {
-        Rect panel = BeginLargePanel(screenWidth, screenHeight, "인벤토리");
-        FishingUiTheme.DrawMoneyChip(new Rect(panel.x + 24f, panel.y + 58f, 190f, 40f), wallet != null ? wallet.Balance : 0);
-        if (GUI.Button(new Rect(panel.x + 24f, panel.y + 106f, 170f, 40f), "물고기 가방", inventoryTab == InventoryTab.Fish ? FishingUiTheme.ActiveTab : FishingUiTheme.Tab))
+        Rect panel = BeginArtPanel(screenWidth, screenHeight, "인벤토리", inventoryPanelTexture,
+            new Vector2(920f, 610f), new Rect(220f, 30f, 350f, 62f), new Rect(855f, 78f, 42f, 36f), out float artScale);
+        DrawMenuMoneyChip(ArtRect(panel, artScale, new Rect(140f, 120f, 190f, 40f)), wallet != null ? wallet.Balance : 0);
+        if (DrawMenuTab(ArtRect(panel, artScale, new Rect(140f, 164f, 310f, 40f)), "물고기 가방", inventoryTab == InventoryTab.Fish))
         {
             audioDirector?.PlayUiClick();
             inventoryTab = InventoryTab.Fish;
             scrollPosition = Vector2.zero;
         }
-        if (GUI.Button(new Rect(panel.x + 202f, panel.y + 106f, 170f, 40f), "낚싯대 장비", inventoryTab == InventoryTab.Rods ? FishingUiTheme.ActiveTab : FishingUiTheme.Tab))
+        if (DrawMenuTab(ArtRect(panel, artScale, new Rect(470f, 164f, 310f, 40f)), "낚싯대 장비", inventoryTab == InventoryTab.Rods))
         {
             audioDirector?.PlayUiClick();
             inventoryTab = InventoryTab.Rods;
             scrollPosition = Vector2.zero;
         }
 
-        var view = new Rect(panel.x + 22f, panel.y + 156f, panel.width - 44f, panel.height - 212f);
+        var view = ArtRect(panel, artScale, new Rect(140f, 214f, 640f, 318f));
         int rowCount = inventoryTab == InventoryTab.Fish ? GetOwnedFishTypeCount() : rodInventory?.OwnedRodCount ?? 0;
         float contentHeight = inventoryTab == InventoryTab.Fish
             ? CalculateFishGridHeight(view.width - 24f, rowCount)
             : rowCount * 126f;
         contentHeight = Mathf.Max(view.height - 4f, contentHeight);
-        scrollPosition = GUI.BeginScrollView(view, scrollPosition, new Rect(0f, 0f, view.width - 18f, contentHeight));
+        DrawMenuFrame(view, new Color(MenuInk.r, MenuInk.g, MenuInk.b, .78f), MenuBorderSoft, 1f);
+        scrollPosition = BeginMenuScrollView(view, scrollPosition, new Rect(0f, 0f, view.width - 18f, contentHeight));
 
         if (inventoryTab == InventoryTab.Fish) DrawFishInventoryRows(view.width - 24f);
         else DrawRodInventoryRows(view.width - 24f);
-        GUI.EndScrollView();
+        EndMenuScrollView();
 
         if (!string.IsNullOrEmpty(statusMessage))
-            FishingUiTheme.ColoredLabel(new Rect(panel.x + 24f, panel.yMax - 48f, panel.width - 48f, 28f),
-                statusMessage, FishingUiTheme.BodyCentered, FishingUiTheme.Gold);
+            FishingUiTheme.ColoredLabel(ArtRect(panel, artScale, new Rect(140f, 548f, 640f, 28f)),
+                statusMessage, FishingUiTheme.BodyCentered, MenuGold);
     }
 
     private void DrawFishInventoryRows(float width)
@@ -301,10 +582,11 @@ public sealed class PlayerProgressUI : MonoBehaviour
         {
             float emptyWidth = Mathf.Min(520f, width - 30f);
             var emptyCard = new Rect((width - emptyWidth) * .5f, 72f, emptyWidth, 190f);
-            FishingUiTheme.DrawCard(emptyCard, true);
-            GUI.Label(new Rect(emptyCard.x + 20f, emptyCard.y + 24f, emptyCard.width - 40f, 52f), "가방이 비어 있습니다", FishingUiTheme.Title);
-            GUI.Label(new Rect(emptyCard.x + 45f, emptyCard.y + 82f, emptyCard.width - 90f, 70f),
-                "낚시로 잡아서 현재 보유 중인 물고기만\n이 인벤토리에 표시됩니다.", FishingUiTheme.BodyCentered);
+            DrawMenuCard(emptyCard, MenuBorder, alternate: true);
+            FishingUiTheme.ColoredLabel(new Rect(emptyCard.x + 20f, emptyCard.y + 24f, emptyCard.width - 40f, 52f),
+                "가방이 비어 있습니다", FishingUiTheme.Title, MenuCream);
+            FishingUiTheme.ColoredLabel(new Rect(emptyCard.x + 45f, emptyCard.y + 82f, emptyCard.width - 90f, 70f),
+                "낚시로 잡아서 현재 보유 중인 물고기만\n이 인벤토리에 표시됩니다.", FishingUiTheme.BodyCentered, MenuMuted);
             return;
         }
 
@@ -315,8 +597,8 @@ public sealed class PlayerProgressUI : MonoBehaviour
         float slotWidth = (width - gap * (columns - 1)) / columns;
         int slotIndex = 0;
         int totalFish = fishInventory != null ? fishInventory.TotalCount : 0;
-        GUI.Label(new Rect(4f, 0f, width - 8f, 30f),
-            $"보유 물고기  {totalFish}마리   ·   사용 슬롯  {ownedTypeCount}개", FishingUiTheme.Small);
+        FishingUiTheme.ColoredLabel(new Rect(4f, 0f, width - 8f, 30f),
+            $"보유 물고기  {totalFish}마리   ·   사용 슬롯  {ownedTypeCount}개", FishingUiTheme.Small, MenuMuted);
 
         for (int i = 0; i < fishCatalog.Count; i++)
         {
@@ -327,17 +609,19 @@ public sealed class PlayerProgressUI : MonoBehaviour
             int column = slotIndex % columns;
             int rowIndex = slotIndex / columns;
             Rect slot = new(column * (slotWidth + gap), 38f + rowIndex * (slotHeight + gap), slotWidth, slotHeight);
-            FishingUiTheme.DrawSlot(slot, fish.RarityColor);
+            Color rarityColor = GetMenuRarityColor(fish.Rarity);
+            DrawMenuCard(slot, rarityColor);
 
             float iconSize = Mathf.Min(76f, slotWidth - 34f);
             Rect icon = new(slot.x + (slot.width - iconSize) * .5f, slot.y + 12f, iconSize, iconSize);
-            FishingUiTheme.DrawTextureOrSwatch(icon, fish.Icon, fish.RarityColor);
-            GUI.Label(new Rect(slot.x + 8f, slot.y + 94f, slot.width - 16f, 24f), fish.DisplayName, FishingUiTheme.BodyCentered);
+            DrawMenuIconFrame(icon, fish.Icon, rarityColor);
+            FishingUiTheme.ColoredLabel(new Rect(slot.x + 8f, slot.y + 94f, slot.width - 16f, 24f),
+                fish.DisplayName, FishingUiTheme.BodyCentered, MenuCream);
             FishingUiTheme.ColoredLabel(new Rect(slot.x + 8f, slot.y + 119f, slot.width - 16f, 22f),
-                fish.RarityName, FishingUiTheme.SmallCentered, fish.RarityColor);
+                fish.RarityName, FishingUiTheme.SmallCentered, rarityColor);
 
             var countBadge = new Rect(slot.xMax - 54f, slot.y + 58f, 43f, 28f);
-            FishingUiTheme.DrawBadge(countBadge, "×" + count, FishingUiTheme.Gold);
+            DrawMenuBadge(countBadge, "×" + count, MenuGold, MenuCream);
             slotIndex++;
         }
 
@@ -349,9 +633,9 @@ public sealed class PlayerProgressUI : MonoBehaviour
             int column = slotIndex % columns;
             int rowIndex = slotIndex / columns;
             Rect slot = new(column * (slotWidth + gap), 38f + rowIndex * (slotHeight + gap), slotWidth, slotHeight);
-            FishingUiTheme.DrawCard(slot, true);
+            DrawMenuCard(slot, MenuBorderSoft, alternate: true);
             FishingUiTheme.ColoredLabel(new Rect(slot.x + 10f, slot.y + 54f, slot.width - 20f, 44f),
-                "빈 슬롯", FishingUiTheme.SmallCentered, FishingUiTheme.Muted);
+                "빈 슬롯", FishingUiTheme.SmallCentered, MenuMuted);
             slotIndex++;
         }
     }
@@ -386,13 +670,21 @@ public sealed class PlayerProgressUI : MonoBehaviour
             if (rod == null || !rodInventory.Owns(rod.Id)) continue;
             Rect row = new(2f, rowIndex * 126f, width, 114f);
             bool equipped = rodInventory.EquippedRodId == rod.Id;
-            FishingUiTheme.DrawSlot(row, rod.RarityColor, equipped);
-            FishingUiTheme.DrawTextureOrSwatch(new Rect(row.x + 14f, row.y + 22f, 68f, 68f), rod.Icon, rod.RarityColor);
-            GUI.Label(new Rect(row.x + 98f, row.y + 9f, 300f, 28f), rod.DisplayName, FishingUiTheme.Heading);
-            FishingUiTheme.DrawBadge(new Rect(row.x + 98f, row.y + 38f, 120f, 25f), rod.RarityName, rod.RarityColor);
-            GUI.Label(new Rect(row.x + 98f, row.y + 65f, row.width - 250f, 38f), rod.StatSummary, FishingUiTheme.Small);
+            Color rarityColor = GetMenuRarityColor(rod.Rarity);
+            DrawMenuCard(row, rarityColor, equipped);
+            DrawMenuIconFrame(new Rect(row.x + 14f, row.y + 22f, 68f, 68f), rod.Icon, rarityColor);
+            FishingUiTheme.ColoredLabel(new Rect(row.x + 98f, row.y + 9f, 300f, 28f),
+                rod.DisplayName, FishingUiTheme.Heading, MenuCream);
+            DrawMenuBadge(new Rect(row.x + 98f, row.y + 38f, 120f, 25f), rod.RarityName, rarityColor);
+            FishingUiTheme.ColoredLabel(new Rect(row.x + 98f, row.y + 65f, row.width - 250f, 38f),
+                rod.StatSummary, FishingUiTheme.Small, MenuMuted);
 
-            if (FishingUiTheme.StyledButton(new Rect(row.xMax - 135f, row.y + 37f, 115f, 42f), equipped ? "장착 중" : "장착", primary: !equipped, enabled: !equipped))
+            bool previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && !equipped;
+            bool equipClicked = DrawMenuButton(new Rect(row.xMax - 135f, row.y + 37f, 115f, 42f),
+                equipped ? "장착 중" : "장착", MenuButtonTone.Primary);
+            GUI.enabled = previousEnabled;
+            if (equipClicked)
             {
                 audioDirector?.PlayUiClick();
                 rodInventory.TryEquip(rod.Id);
@@ -404,82 +696,100 @@ public sealed class PlayerProgressUI : MonoBehaviour
 
     private void DrawCodex(float screenWidth, float screenHeight)
     {
-        Rect panel = BeginLargePanel(screenWidth, screenHeight, "물고기 도감");
+        Rect panel = BeginArtPanel(screenWidth, screenHeight, "물고기 도감", encyclopediaPanelTexture,
+            new Vector2(820f, 760f), new Rect(280f, 45f, 260f, 58f), new Rect(742f, 86f, 42f, 36f), out float artScale);
         int discovered = 0;
         if (fishCatalog != null && fishInventory != null)
             foreach (FishDefinition fish in fishCatalog) if (fishInventory.IsDiscovered(fish.Id)) discovered++;
         int catalogCount = fishCatalog != null ? fishCatalog.Count : 0;
-        FishingUiTheme.DrawBadge(new Rect(panel.x + 24f, panel.y + 60f, 170f, 36f),
-            $"발견  {discovered} / {catalogCount}", FishingUiTheme.WaterBright);
-        FishingUiTheme.DrawBar(new Rect(panel.x + 210f, panel.y + 63f, panel.width - 240f, 30f),
-            catalogCount > 0 ? (float)discovered / catalogCount : 0f, FishingUiTheme.AccentBright,
-            "도감 완성도");
+        DrawMenuBadge(ArtRect(panel, artScale, new Rect(165f, 150f, 170f, 36f)),
+            $"발견  {discovered} / {catalogCount}", MenuMintBright);
+        DrawMenuProgressBar(ArtRect(panel, artScale, new Rect(345f, 153f, 310f, 30f)),
+            catalogCount > 0 ? (float)discovered / catalogCount : 0f, "도감 완성도");
 
-        var view = new Rect(panel.x + 22f, panel.y + 108f, panel.width - 44f, panel.height - 138f);
+        var view = ArtRect(panel, artScale, new Rect(165f, 218f, 490f, 350f));
         int count = fishCatalog?.Count ?? 0;
-        scrollPosition = GUI.BeginScrollView(view, scrollPosition, new Rect(0f, 0f, view.width - 18f, Mathf.Max(view.height - 4f, count * 112f)));
+        DrawMenuFrame(view, new Color(MenuInk.r, MenuInk.g, MenuInk.b, .78f), MenuBorderSoft, 1f);
+        scrollPosition = BeginMenuScrollView(view, scrollPosition,
+            new Rect(0f, 0f, view.width - 18f, Mathf.Max(view.height - 4f, count * 112f)));
         for (int i = 0; i < count; i++) DrawCodexRow(fishCatalog[i], new Rect(2f, i * 112f, view.width - 24f, 100f));
-        GUI.EndScrollView();
+        EndMenuScrollView();
     }
 
     private void DrawCodexRow(FishDefinition fish, Rect row)
     {
         if (fish == null) return;
         bool discovered = fishInventory != null && fishInventory.IsDiscovered(fish.Id);
-        FishingUiTheme.DrawSlot(row, discovered ? fish.RarityColor : FishingUiTheme.Muted);
-        if (discovered) FishingUiTheme.DrawTextureOrSwatch(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), fish.Icon, fish.RarityColor);
+        Color rarityColor = discovered ? GetMenuRarityColor(fish.Rarity) : MenuMuted;
+        DrawMenuCard(row, rarityColor, alternate: true);
+        if (discovered) DrawMenuIconFrame(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), fish.Icon, rarityColor);
         else
         {
-            FishingUiTheme.DrawTextureOrSwatch(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), null, new Color(.16f, .19f, .18f));
-            GUI.Label(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), "?", FishingUiTheme.Title);
+            DrawMenuIconFrame(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), fish.Icon,
+                new Color(.10f, .14f, .14f, 1f), new Color(.18f, .23f, .22f, .62f));
+            FishingUiTheme.ColoredLabel(new Rect(row.x + 12f, row.y + 12f, 76f, 76f),
+                "?", FishingUiTheme.Title, MenuMuted);
         }
-        GUI.Label(new Rect(row.x + 104f, row.y + 12f, 300f, 30f), discovered ? fish.DisplayName : "???", FishingUiTheme.Heading);
+        bool compact = row.width < 650f;
+        float textWidth = compact ? Mathf.Max(120f, row.width - 116f) : 300f;
+        FishingUiTheme.ColoredLabel(new Rect(row.x + 104f, row.y + 12f, textWidth, 30f),
+            discovered ? fish.DisplayName : "???", FishingUiTheme.Heading, discovered ? MenuCream : MenuMuted);
         if (discovered)
         {
-            FishingUiTheme.DrawBadge(new Rect(row.x + 104f, row.y + 45f, 120f, 25f), fish.RarityName, fish.RarityColor);
-            GUI.Label(new Rect(row.xMax - 260f, row.y + 34f, 235f, 30f), $"총 포획  {fishInventory.GetLifetimeCaught(fish.Id)}회", FishingUiTheme.Heading);
+            float badgeWidth = compact ? 110f : 120f;
+            DrawMenuBadge(new Rect(row.x + 104f, row.y + 45f, badgeWidth, 25f), fish.RarityName, rarityColor);
+            Rect catchCountRect = compact
+                ? new Rect(row.x + 222f, row.y + 43f, Mathf.Max(100f, row.width - 234f), 27f)
+                : new Rect(row.xMax - 260f, row.y + 34f, 235f, 30f);
+            FishingUiTheme.ColoredLabel(catchCountRect, $"총 포획  {fishInventory.GetLifetimeCaught(fish.Id)}회",
+                compact ? FishingUiTheme.SmallCentered : FishingUiTheme.Heading, MenuMuted);
         }
-        else GUI.Label(new Rect(row.x + 104f, row.y + 47f, 300f, 25f), "아직 발견하지 못했습니다.", FishingUiTheme.Small);
+        else FishingUiTheme.ColoredLabel(new Rect(row.x + 104f, row.y + 47f, textWidth, 25f),
+            "아직 발견하지 못했습니다.", FishingUiTheme.Small, MenuMuted);
     }
 
     private void DrawPause(float screenWidth, float screenHeight)
     {
-        Rect panel = CenterPanel(screenWidth, screenHeight, 520f, 820f, "일시정지");
-        float x = panel.x + 75f;
-        float y = panel.y + 82f;
-        float width = panel.width - 150f;
-        var debtCard = new Rect(panel.x + 45f, y, panel.width - 90f, 174f);
-        FishingUiTheme.DrawCard(debtCard, true);
-        GUI.Label(new Rect(debtCard.x + 18f, debtCard.y + 10f, 120f, 28f), "남은 빚", FishingUiTheme.Small);
-        FishingUiTheme.ColoredLabel(new Rect(debtCard.x + 130f, debtCard.y + 6f, debtCard.width - 148f, 34f),
-            $"{(playerDebt != null ? playerDebt.RemainingDebt : 0):N0} G", FishingUiTheme.Heading, FishingUiTheme.Gold);
+        Rect panel = BeginArtPanel(screenWidth, screenHeight, "일시정지", stopPanelTexture,
+            new Vector2(520f, 820f), new Rect(150f, 32f, 220f, 60f), Rect.zero, out float artScale);
+        Rect R(float x, float y, float width, float height)
+            => ArtRect(panel, artScale, new Rect(x, y, width, height));
+
+        const float menuX = 70f;
+        const float menuWidth = 380f;
+        var debtCard = R(70f, 135f, 380f, 158f);
+        DrawMenuCard(debtCard, MenuGold, alternate: true);
+        FishingUiTheme.ColoredLabel(R(88f, 145f, 100f, 28f), "남은 빚", FishingUiTheme.Small, MenuMuted);
+        FishingUiTheme.ColoredLabel(R(190f, 141f, 240f, 34f),
+            $"{(playerDebt != null ? playerDebt.RemainingDebt : 0):N0} G", FishingUiTheme.Heading, MenuGold);
         bool oldEnabled = GUI.enabled;
         GUI.enabled = playerDebt != null && !playerDebt.IsFullyRepaid;
-        if (FishingUiTheme.StyledButton(new Rect(debtCard.x + 18f, debtCard.y + 53f, 174f, 46f), "100 G 상환"))
+        if (DrawMenuButton(R(88f, 188f, 150f, 42f), "100 G 상환"))
             TryRepayDebt(100);
-        if (FishingUiTheme.StyledButton(new Rect(debtCard.xMax - 192f, debtCard.y + 53f, 174f, 46f), "500 G 상환", primary: true))
+        if (DrawMenuButton(R(282f, 188f, 150f, 42f), "500 G 상환", MenuButtonTone.Primary))
             TryRepayDebt(500);
         GUI.enabled = playerDebt != null && !playerDebt.IsFullyRepaid;
         GUI.SetNextControlName("DebtRepaymentAmount");
-        repaymentInput = GUI.TextField(new Rect(debtCard.x + 18f, debtCard.y + 112f, 252f, 42f), repaymentInput, 10,
-            FishingUiTheme.Body);
-        if (FishingUiTheme.StyledButton(new Rect(debtCard.xMax - 142f, debtCard.y + 112f, 124f, 42f), "직접 상환", primary: true))
+        Rect repaymentRect = R(88f, 241f, 210f, 38f);
+        DrawMenuFrame(repaymentRect, MenuInk, MenuBorder);
+        repaymentInput = GUI.TextField(new Rect(repaymentRect.x + 2f, repaymentRect.y + 2f,
+            repaymentRect.width - 4f, repaymentRect.height - 4f), repaymentInput, 10, menuTextField);
+        if (DrawMenuButton(R(310f, 241f, 122f, 38f), "직접 상환", MenuButtonTone.Primary))
         {
             if (int.TryParse(repaymentInput.Replace(",", ""), out int requested)) TryRepayDebt(requested);
             else statusMessage = "상환할 금액을 숫자로 입력해 주세요.";
         }
         GUI.enabled = oldEnabled;
 
-        float menuY = y + 194f;
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY, width, 48f), "업적"))
+        const float utilityY = 305f;
+        if (DrawMenuButton(R(menuX, utilityY, 180f, 42f), "업적"))
         {
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.Achievements);
         }
-        menuY += 58f;
         bool hasActiveQuest = earlyGameProgress != null && earlyGameProgress.ActiveQuest != null;
         GUI.enabled = hasActiveQuest;
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY, width, 48f), "현재 퀘스트 건너뛰기", danger: true))
+        if (DrawMenuButton(R(258f, utilityY, 192f, 42f), "퀘스트 건너뛰기", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             string skippedTitle = earlyGameProgress.ActiveQuest.Title;
@@ -490,34 +800,42 @@ public sealed class PlayerProgressUI : MonoBehaviour
             }
         }
         GUI.enabled = oldEnabled;
-        menuY += 58f;
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY, width, 52f), "게임 계속하기", primary: true))
+        const float menuY = 357f;
+        if (DrawMenuButton(R(menuX, menuY, menuWidth, 44f), "게임 계속하기", MenuButtonTone.Primary))
         {
             audioDirector?.PlayUiClick();
             CloseWindow();
         }
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY + 62f, width, 52f), "저장"))
+        if (DrawMenuButton(R(menuX, menuY + 52f, menuWidth, 44f), "저장"))
         {
             audioDirector?.PlayUiClick();
             statusMessage = saveSystem != null && saveSystem.Save() ? "게임을 저장했습니다." : "저장하지 못했습니다.";
         }
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY + 124f, width, 52f), "메인 메뉴"))
+        if (DrawMenuButton(R(menuX, menuY + 104f, menuWidth, 44f), "메인 메뉴"))
         {
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.MainMenu);
         }
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY + 186f, width, 52f), "게임 초기화", danger: true))
+        if (DrawMenuButton(R(menuX, menuY + 156f, menuWidth, 44f), "게임 초기화", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.ResetConfirm);
         }
-        if (FishingUiTheme.StyledButton(new Rect(x, menuY + 248f, width, 52f), "게임 종료", danger: true))
+        if (DrawMenuButton(R(menuX, menuY + 208f, menuWidth, 44f), "게임 종료", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             QuitGame();
         }
-        GUI.Label(new Rect(panel.x + 30f, panel.yMax - 92f, panel.width - 60f, 54f), statusMessage, FishingUiTheme.BodyCentered);
-        GUI.Label(new Rect(panel.x + 30f, panel.yMax - 42f, panel.width - 60f, 24f), "ESC로 게임에 돌아가기", FishingUiTheme.SmallCentered);
+        if (!string.IsNullOrEmpty(statusMessage))
+        {
+            Rect statusRect = R(90f, 620f, 340f, 38f);
+            DrawMenuFrame(statusRect, new Color(MenuInk.r, MenuInk.g, MenuInk.b, .88f), MenuBorderSoft, 1f);
+            FishingUiTheme.ColoredLabel(statusRect, statusMessage, FishingUiTheme.SmallCentered, MenuGold);
+        }
+        Rect footerRect = R(110f, 697f, 300f, 28f);
+        DrawMenuFrame(footerRect, new Color(MenuInk.r, MenuInk.g, MenuInk.b, .82f), MenuBorderSoft, 1f);
+        FishingUiTheme.ColoredLabel(footerRect, "ESC로 게임에 돌아가기",
+            FishingUiTheme.SmallCentered, MenuMuted);
     }
 
     private void TryRepayDebt(int amount)
@@ -552,7 +870,8 @@ public sealed class PlayerProgressUI : MonoBehaviour
                 if (definitions[i] != null && (!definitions[i].Hidden || (state != null && state.Completed))) visibleCount++;
             }
         var view = new Rect(panel.x + 26f, panel.y + 68f, panel.width - 52f, panel.height - 125f);
-        scrollPosition = GUI.BeginScrollView(view, scrollPosition,
+        DrawMenuFrame(view, MenuInk, MenuBorderSoft, 1f);
+        scrollPosition = BeginMenuScrollView(view, scrollPosition,
             new Rect(0f, 0f, view.width - 18f, Mathf.Max(view.height - 4f, visibleCount * 106f)));
         int rowIndex = 0;
         if (definitions != null)
@@ -563,25 +882,31 @@ public sealed class PlayerProgressUI : MonoBehaviour
                 AchievementStateData state = achievementSystem.GetState(definition?.Id);
                 if (definition == null || (definition.Hidden && (state == null || !state.Completed))) continue;
                 Rect row = new(2f, rowIndex * 106f, view.width - 24f, 96f);
-                FishingUiTheme.DrawSlot(row, state != null && state.Completed ? FishingUiTheme.Gold : FishingUiTheme.Muted,
-                    state != null && state.Completed);
-                GUI.Label(new Rect(row.x + 16f, row.y + 10f, 330f, 28f), definition.Title, FishingUiTheme.Heading);
-                GUI.Label(new Rect(row.x + 16f, row.y + 39f, row.width - 210f, 24f), definition.Description, FishingUiTheme.Small);
+                bool completed = state != null && state.Completed;
+                Color achievementAccent = completed ? MenuGold : MenuMint;
+                DrawMenuCard(row, achievementAccent, completed, alternate: !completed);
+                FishingUiTheme.ColoredLabel(new Rect(row.x + 16f, row.y + 10f, 330f, 28f),
+                    definition.Title, FishingUiTheme.Heading, MenuCream);
+                FishingUiTheme.ColoredLabel(new Rect(row.x + 16f, row.y + 39f, row.width - 210f, 24f),
+                    definition.Description, FishingUiTheme.Small, MenuMuted);
                 int target = definition.Condition == AchievementConditionType.AllFishDiscovered
                     ? Mathf.Max(1, fishCatalog?.Count ?? 1)
                     : Mathf.Max(1, definition.Target);
                 int progressValue = state?.Progress ?? 0;
-                GUI.Label(new Rect(row.x + 16f, row.y + 66f, 180f, 22f), GetAchievementCategoryName(definition.Category), FishingUiTheme.Small);
-                GUI.Label(new Rect(row.xMax - 205f, row.y + 14f, 185f, 28f),
-                    state != null && state.Completed ? "완료" : $"{progressValue:N0} / {target:N0}", FishingUiTheme.BodyCentered);
-                GUI.Label(new Rect(row.xMax - 205f, row.y + 52f, 185f, 24f),
-                    definition.RewardGold > 0 ? $"보상 {definition.RewardGold:N0} G" : "특별 달성 업적", FishingUiTheme.SmallCentered);
+                FishingUiTheme.ColoredLabel(new Rect(row.x + 16f, row.y + 66f, 180f, 22f),
+                    GetAchievementCategoryName(definition.Category), FishingUiTheme.Small, MenuMuted);
+                FishingUiTheme.ColoredLabel(new Rect(row.xMax - 205f, row.y + 14f, 185f, 28f),
+                    completed ? "완료" : $"{progressValue:N0} / {target:N0}",
+                    FishingUiTheme.BodyCentered, completed ? MenuGold : MenuMintBright);
+                FishingUiTheme.ColoredLabel(new Rect(row.xMax - 205f, row.y + 52f, 185f, 24f),
+                    definition.RewardGold > 0 ? $"보상 {definition.RewardGold:N0} G" : "특별 달성 업적",
+                    FishingUiTheme.SmallCentered, MenuGold);
                 rowIndex++;
             }
         }
-        GUI.EndScrollView();
-        GUI.Label(new Rect(panel.x + 30f, panel.yMax - 38f, panel.width - 60f, 24f),
-            "ESC를 누르면 일시정지 메뉴로 돌아갑니다.", FishingUiTheme.SmallCentered);
+        EndMenuScrollView();
+        FishingUiTheme.ColoredLabel(new Rect(panel.x + 30f, panel.yMax - 38f, panel.width - 60f, 24f),
+            "ESC를 누르면 일시정지 메뉴로 돌아갑니다.", FishingUiTheme.SmallCentered, MenuMuted);
     }
 
     private static string GetAchievementCategoryName(AchievementCategory category) => category switch
@@ -608,49 +933,55 @@ public sealed class PlayerProgressUI : MonoBehaviour
     private void DrawMainMenu(float screenWidth, float screenHeight)
     {
         Rect panel = CenterPanel(screenWidth, screenHeight, 560f, 430f, "픽셀 낚시 마을");
-        GUI.Label(new Rect(panel.x + 50f, panel.y + 76f, panel.width - 100f, 34f), "현재 진행 상황은 그대로 유지됩니다.", FishingUiTheme.BodyCentered);
-        if (FishingUiTheme.StyledButton(new Rect(panel.x + 105f, panel.y + 135f, panel.width - 210f, 54f), "이어하기", primary: true))
+        FishingUiTheme.ColoredLabel(new Rect(panel.x + 50f, panel.y + 76f, panel.width - 100f, 34f),
+            "현재 진행 상황은 그대로 유지됩니다.", FishingUiTheme.BodyCentered, MenuMuted);
+        if (DrawMenuButton(new Rect(panel.x + 105f, panel.y + 135f, panel.width - 210f, 54f),
+                "이어하기", MenuButtonTone.Primary))
         {
             audioDirector?.PlayUiClick();
             CloseWindow();
         }
-        if (FishingUiTheme.StyledButton(new Rect(panel.x + 105f, panel.y + 205f, panel.width - 210f, 54f), "저장 데이터 다시 불러오기"))
+        if (DrawMenuButton(new Rect(panel.x + 105f, panel.y + 205f, panel.width - 210f, 54f),
+                "저장 데이터 다시 불러오기"))
         {
             audioDirector?.PlayUiClick();
             statusMessage = saveSystem != null && saveSystem.TryLoad() ? saveSystem.LastStatus : "불러올 저장 데이터가 없습니다.";
         }
-        if (FishingUiTheme.StyledButton(new Rect(panel.x + 105f, panel.y + 275f, panel.width - 210f, 54f), "게임 종료", danger: true))
+        if (DrawMenuButton(new Rect(panel.x + 105f, panel.y + 275f, panel.width - 210f, 54f),
+                "게임 종료", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             QuitGame();
         }
-        GUI.Label(new Rect(panel.x + 30f, panel.yMax - 50f, panel.width - 60f, 28f), statusMessage, FishingUiTheme.BodyCentered);
+        FishingUiTheme.ColoredLabel(new Rect(panel.x + 30f, panel.yMax - 50f, panel.width - 60f, 28f),
+            statusMessage, FishingUiTheme.BodyCentered, MenuGold);
     }
 
     private void DrawResetConfirm(float screenWidth, float screenHeight)
     {
         Rect panel = CenterPanel(screenWidth, screenHeight, 560f, 360f, "게임 초기화");
-        GUI.Label(new Rect(panel.x + 55f, panel.y + 76f, panel.width - 110f, 36f),
-            "저장된 진행 상황을 모두 지울까요?", FishingUiTheme.Heading);
+        FishingUiTheme.ColoredLabel(new Rect(panel.x + 55f, panel.y + 76f, panel.width - 110f, 36f),
+            "저장된 진행 상황을 모두 지울까요?", FishingUiTheme.Heading, MenuCream);
         FishingUiTheme.ColoredLabel(new Rect(panel.x + 55f, panel.y + 118f, panel.width - 110f, 72f),
             "돈 · 물고기 · 도감 · 낚싯대 · 퀘스트 · 위치가\n처음 상태로 돌아갑니다.",
-            FishingUiTheme.BodyCentered, FishingUiTheme.Gold);
+            FishingUiTheme.BodyCentered, MenuGold);
 
         float buttonY = panel.y + 222f;
-        if (FishingUiTheme.StyledButton(new Rect(panel.x + 55f, buttonY, 210f, 54f), "취소"))
+        if (DrawMenuButton(new Rect(panel.x + 55f, buttonY, 210f, 54f), "취소"))
         {
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.Pause);
         }
-        if (FishingUiTheme.StyledButton(new Rect(panel.xMax - 265f, buttonY, 210f, 54f), "초기화", danger: true))
+        if (DrawMenuButton(new Rect(panel.xMax - 265f, buttonY, 210f, 54f),
+                "초기화", MenuButtonTone.Danger))
         {
             audioDirector?.PlayUiClick();
             bool reset = saveSystem != null && saveSystem.ResetGame();
             statusMessage = reset ? "게임을 처음 상태로 초기화했습니다." : "게임을 초기화하지 못했습니다.";
             if (reset) CloseWindow();
         }
-        GUI.Label(new Rect(panel.x + 40f, panel.yMax - 48f, panel.width - 80f, 26f),
-            "ESC를 누르면 취소합니다.", FishingUiTheme.SmallCentered);
+        FishingUiTheme.ColoredLabel(new Rect(panel.x + 40f, panel.yMax - 48f, panel.width - 80f, 26f),
+            "ESC를 누르면 취소합니다.", FishingUiTheme.SmallCentered, MenuMuted);
     }
 
     private Rect CenterPanel(float screenWidth, float screenHeight, float width, float height, string title)

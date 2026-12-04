@@ -13,6 +13,11 @@ public sealed class FishingGameController : MonoBehaviour
     [SerializeField] private DebtSettings debtSettings = new();
     [SerializeField] private DebtConfig debtConfig;
 
+    [Header("Menu Panel Art")]
+    [SerializeField] private Texture2D inventoryPanelTexture;
+    [SerializeField] private Texture2D encyclopediaPanelTexture;
+    [SerializeField] private Texture2D stopPanelTexture;
+
     private enum State { Explore, Waiting, Reeling }
     private State state;
     private PixelCharacter character;
@@ -196,6 +201,7 @@ public sealed class FishingGameController : MonoBehaviour
         progressUI = gameObject.AddComponent<PlayerProgressUI>();
         progressUI.Setup(wallet, fishInventory, rodInventory, fishCatalog, rodCatalog, saveSystem, this,
             shopSystem, fishMarketSystem, earlyGameProgress, playerDebt, achievementSystem);
+        progressUI.SetPanelTextures(inventoryPanelTexture, encyclopediaPanelTexture, stopPanelTexture);
         progressUI.SetAudio(audioDirector);
         earlyGameProgress.SetUiBlocker(() =>
             IsCinematicActive ||

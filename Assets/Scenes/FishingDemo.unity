@@ -2540,6 +2540,9 @@ MonoBehaviour:
   debtSettings:
     InitialDebt: 5000
   debtConfig: {fileID: 0}
+  inventoryPanelTexture: {fileID: 2800000, guid: 1ff149cada70e414088ff4626cc2f941, type: 3}
+  encyclopediaPanelTexture: {fileID: 2800000, guid: 1648a0fa9f1e2e044b46fe56453ad12e, type: 3}
+  stopPanelTexture: {fileID: 2800000, guid: 47671464a63b3c444a2ce53a10c0d5e0, type: 3}
 --- !u!1 &12879365
 GameObject:
   m_ObjectHideFlags: 0

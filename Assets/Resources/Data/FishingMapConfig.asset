@@ -12,22 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 488ae741a1aeb6e4c88c1cf6dd7279dc, type: 3}
   m_Name: FishingMapConfig
   m_EditorClassIdentifier: Assembly-CSharp::FishingMapConfig
-  contentVersion: 2
+  contentVersion: 3
   MapSize: {x: 84, y: 38}
-  PlayerStart: {x: -33, y: -11}
-  FishingShopPosition: {x: -12, y: -10}
-  FishMarketPosition: {x: -12, y: -5}
+  PlayerStart: {x: -36, y: -9}
+  FishingShopPosition: {x: -10, y: -9.5}
+  FishMarketPosition: {x: -10, y: -4.5}
   FishingSpots:
   - Id: village_pond
     DisplayName: "\uB9C8\uC744 \uC5F0\uBABB"
     Enabled: 1
     InitiallyUnlocked: 1
     RequiredQuestId: 
-    PlayerSpawnPoint: {x: -20.4, y: -4}
-    WaterCenter: {x: -25, y: -4}
-    WaterSize: {x: 8, y: 6}
-    ShorePosition: {x: -20.4, y: -4}
-    BobberPosition: {x: -21.7, y: -4}
+    PlayerSpawnPoint: {x: -18.8, y: -12}
+    WaterCenter: {x: -24, y: -12}
+    WaterSize: {x: 9, y: 6}
+    ShorePosition: {x: -18.8, y: -12}
+    BobberPosition: {x: -20.2, y: -12}
     InteractionRange: 1.65
     DifficultyMultiplier: 0.9
     FishPoolIds: []
@@ -68,11 +68,11 @@ MonoBehaviour:
     Enabled: 1
     InitiallyUnlocked: 1
     RequiredQuestId: 
-    PlayerSpawnPoint: {x: -1.6, y: 4}
-    WaterCenter: {x: 4, y: 4}
+    PlayerSpawnPoint: {x: 9.8, y: 10}
+    WaterCenter: {x: 4, y: 10}
     WaterSize: {x: 10, y: 7}
-    ShorePosition: {x: -1.6, y: 4}
-    BobberPosition: {x: -0.2, y: 4}
+    ShorePosition: {x: 9.8, y: 10}
+    BobberPosition: {x: 8.4, y: 10}
     InteractionRange: 1.7
     DifficultyMultiplier: 1.05
     FishPoolIds: []
@@ -121,11 +121,11 @@ MonoBehaviour:
     Enabled: 1
     InitiallyUnlocked: 1
     RequiredQuestId: 
-    PlayerSpawnPoint: {x: 23.9, y: -3}
-    WaterCenter: {x: 30, y: -3}
-    WaterSize: {x: 11, y: 8}
-    ShorePosition: {x: 23.9, y: -3}
-    BobberPosition: {x: 25.3, y: -3}
+    PlayerSpawnPoint: {x: 21.8, y: 0}
+    WaterCenter: {x: 30, y: 0}
+    WaterSize: {x: 15, y: 11}
+    ShorePosition: {x: 21.8, y: 0}
+    BobberPosition: {x: 23.2, y: 0}
     InteractionRange: 1.75
     DifficultyMultiplier: 1.18
     FishPoolIds: []
@@ -171,6 +171,9 @@ MonoBehaviour:
       Weight: 11
     - Rarity: 4
       Weight: 0
+  GroundTile: {fileID: 2800000, guid: d00eae1bdc9e24d498babf0e6fd0cf6c, type: 3}
+  GroundVariationTile: {fileID: 2800000, guid: bf412d150f75fc74d962a52c125ee0f6, type: 3}
+  PathTile: {fileID: 2800000, guid: 78eebdc82183b0f439c1ac6cfae6271b, type: 3}
   WaterTiles:
     UpLeft: {fileID: 2800000, guid: aab673a2089679240a05d2499d2b8652, type: 3}
     UpMiddle: {fileID: 2800000, guid: a1a0344ef6fdc7345bb7d2316261c151, type: 3}
@@ -183,19 +186,23 @@ MonoBehaviour:
     DownRight: {fileID: 2800000, guid: 36300728ee07b4646849d6f4574df123, type: 3}
   WaterTilePixelsPerUnit: 32
   FlowerPositions:
-  - {x: -36, y: -3}
-  - {x: -32, y: 2}
-  - {x: -27, y: 7}
-  - {x: -18, y: 5}
-  - {x: -11, y: 4}
-  - {x: -7, y: -1}
-  - {x: 1, y: -5}
-  - {x: 7, y: 9}
-  - {x: 12, y: 4}
-  - {x: 16, y: -8}
-  - {x: 22, y: 8}
-  - {x: 29, y: 6}
-  - {x: 35, y: -9}
-  - {x: 38, y: 2}
-  - {x: 33, y: 12}
-  - {x: -5, y: 13}
+  - {x: -37, y: 12}
+  - {x: -33, y: 6}
+  - {x: -28, y: 14}
+  - {x: -24, y: 4}
+  - {x: -18, y: 13}
+  - {x: -15, y: 2}
+  - {x: -14, y: -14}
+  - {x: -6, y: 14}
+  - {x: 0, y: -13}
+  - {x: 4, y: 2}
+  - {x: 8, y: 15}
+  - {x: 12, y: -11}
+  - {x: 17, y: 13}
+  - {x: 19, y: -13}
+  - {x: 24, y: 9}
+  - {x: 28, y: -14}
+  - {x: 34, y: 13}
+  - {x: 38, y: 7}
+  - {x: 39, y: -12}
+  - {x: -31, y: -15}
