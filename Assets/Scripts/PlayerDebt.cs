@@ -21,6 +21,7 @@ public sealed class PlayerDebt : MonoBehaviour
     public int LifetimeRepaid => lifetimeRepaid;
     public bool IsFullyRepaid => fullyRepaid;
     public bool IsGameCleared => gameCleared;
+    public bool RequiresFinalQuestReport { get; set; }
 
     public event Action<int> DebtRepaid;
     public event Action DebtChanged;
@@ -33,7 +34,7 @@ public sealed class PlayerDebt : MonoBehaviour
         remainingDebt = this.initialDebt;
         lifetimeRepaid = 0;
         fullyRepaid = remainingDebt == 0;
-        gameCleared = fullyRepaid;
+        gameCleared = fullyRepaid && !RequiresFinalQuestReport;
         DebtChanged?.Invoke();
     }
 
@@ -47,7 +48,7 @@ public sealed class PlayerDebt : MonoBehaviour
         int derivedRepaid = Mathf.Max(0, initialDebt - remainingDebt);
         lifetimeRepaid = Mathf.Max(lifetimeRepaid, derivedRepaid);
         remainingDebt = Mathf.Max(0, initialDebt - lifetimeRepaid);
-        fullyRepaid = savedFullyRepaid || remainingDebt == 0;
+        fullyRepaid = remainingDebt == 0;
         gameCleared = savedGameCleared && fullyRepaid;
         DebtChanged?.Invoke();
     }
@@ -72,12 +73,16 @@ public sealed class PlayerDebt : MonoBehaviour
             fullyRepaid = true;
             DebtFullyRepaid?.Invoke();
         }
-        if (fullyRepaid && !gameCleared)
-        {
-            gameCleared = true;
-            GameCleared?.Invoke();
-        }
-        DebtChanged?.Invoke();
+        if (RequiresFinalQuestReport || !TryFinishGame()) DebtChanged?.Invoke();
         return paidAmount;
+    }
+
+    public bool TryFinishGame()
+    {
+        if (!fullyRepaid || gameCleared) return false;
+        gameCleared = true;
+        GameCleared?.Invoke();
+        DebtChanged?.Invoke();
+        return true;
     }
 }

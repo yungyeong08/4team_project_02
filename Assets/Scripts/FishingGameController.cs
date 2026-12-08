@@ -55,6 +55,15 @@ public sealed class FishingGameController : MonoBehaviour
     private EarlyGameQuestSystem earlyGameProgress;
     private FishingAudioDirector audioDirector;
     private FishingOpeningSequence openingSequence;
+    private PlayerWallet wallet;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    [SerializeField] private bool enablePresentationMode;
+#endif
+    public bool PresentationMode { get; private set; }
+    private FishingVillageStory villageStory;
+    private string legendaryRodId;
+    private bool advancedLakeOpening;
+    private FishingNpcDialogue npcDialogue;
     private PlayerDebt playerDebt;
     private AchievementSystem achievementSystem;
     private FishingAreaProgress areaProgress;
@@ -75,6 +84,7 @@ public sealed class FishingGameController : MonoBehaviour
     public bool IsFishingActive => state != State.Explore;
     public bool IsResultVisible => resultTimer > 0f || resultDelayTimer > 0f;
     public bool IsCinematicActive => openingSequence != null && openingSequence.IsBlocking;
+    public bool IsDialogueActive => npcDialogue != null && npcDialogue.IsBlocking;
     public string EquippedRodId => rodInventory != null ? rodInventory.EquippedRodId : "";
     private int InitialDebtAmount
     {
@@ -156,9 +166,14 @@ public sealed class FishingGameController : MonoBehaviour
         player.transform.position = map.PlayerStart;
         character = player.AddComponent<PixelCharacter>();
         character.Setup();
-        var wallet = player.AddComponent<PlayerWallet>();
+        wallet = player.AddComponent<PlayerWallet>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        PresentationMode = enablePresentationMode || System.Environment.GetEnvironmentVariable("FISHING_DEMO_MODE") == "1" ||
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fishing-presentation") >= 0;
+#endif
         wallet.Initialize(100);
         playerDebt = player.AddComponent<PlayerDebt>();
+        playerDebt.RequiresFinalQuestReport = true;
         playerDebt.InitializeNewGame(InitialDebtAmount);
         rodInventory = player.AddComponent<FishingRodInventory>();
         rodInventory.EnsureDefaultRod();
@@ -177,6 +192,18 @@ public sealed class FishingGameController : MonoBehaviour
         earlyGameProgress = gameObject.AddComponent<EarlyGameQuestSystem>();
         earlyGameProgress.Setup(player.transform, wallet, map.GetFishingSpot(EarlyGameQuestSystem.FirstLakeId),
             map.FishMarket, map.FishingShop, playerDebt, rodInventory);
+        earlyGameProgress.SetSpotLocator(map.GetFishingSpot);
+        FishingVillageStory story = villageStory = FishingVillageStory.Load();
+        if (story.RequireLatestRodForLegendary && rodCatalog.Count > 0)
+            legendaryRodId = rodCatalog[rodCatalog.Count - 1].Id;
+        earlyGameProgress.ChapterChanged += () => audioDirector.PlayStoryCue(story.ChapterCue);
+        earlyGameProgress.ConfigureEnding(() => playerDebt.IsFullyRepaid && earlyGameProgress.HasSeenStoryBeat("final_report"), legendaryRodId);
+        npcDialogue = gameObject.AddComponent<FishingNpcDialogue>();
+        npcDialogue.Setup(character, earlyGameProgress, story, map.transform, map.VeteranPosition, map.MerchantPosition,
+            () => IsCinematicActive || IsFishingActive || IsResultVisible || shopSystem.IsOpen || fishMarketSystem.IsOpen ||
+                  (progressUI != null && progressUI.IsBlockingGameplay), audioDirector);
+        earlyGameProgress.SetLegendaryAvailability(map.GetFishingSpot(EarlyGameQuestSystem.ThirdLakeId)
+            ?.CanCatchRarity(fishCatalog, FishRarity.Legendary) == true);
         playerDebt.DebtRepaid += earlyGameProgress.NotifyDebtRepaid;
         earlyGameProgress.QuestCompleted += (_, _) => audioDirector?.PlayQuestCompleteDelayed();
         shopSystem.RodPurchased += earlyGameProgress.NotifyRodPurchased;
@@ -190,13 +217,16 @@ public sealed class FishingGameController : MonoBehaviour
         achievementSystem = gameObject.AddComponent<AchievementSystem>();
         achievementSystem.Setup(AchievementConfig.LoadOrCreateRuntimeDefault(), wallet, fishInventory,
             rodInventory, playerDebt, fishCatalog);
+        achievementSystem.SetNoticeBlocker(() => IsCinematicActive || IsDialogueActive || shopSystem.IsOpen ||
+            fishMarketSystem.IsOpen || (progressUI != null && progressUI.IsBlockingGameplay));
         shopSystem.RodPurchased += achievementSystem.NotifyRodPurchased;
         fishMarketSystem.SaleCompleted += achievementSystem.NotifySaleCompleted;
 
+        Physics2D.SyncTransforms();
         saveSystem = gameObject.AddComponent<GameSaveSystem>();
         saveSystem.Setup(wallet, fishInventory, rodInventory, player.transform, map.PlayerStart, map.MapSize,
             fishCatalog, rodCatalog, earlyGameProgress, playerDebt, InitialDebtAmount,
-            achievementSystem, areaProgress);
+            achievementSystem, areaProgress, position => map.IsWalkable(position, character.transform), PresentationMode);
 
         progressUI = gameObject.AddComponent<PlayerProgressUI>();
         progressUI.Setup(wallet, fishInventory, rodInventory, fishCatalog, rodCatalog, saveSystem, this,
@@ -204,23 +234,80 @@ public sealed class FishingGameController : MonoBehaviour
         progressUI.SetPanelTextures(inventoryPanelTexture, encyclopediaPanelTexture, stopPanelTexture);
         progressUI.SetAudio(audioDirector);
         earlyGameProgress.SetUiBlocker(() =>
-            IsCinematicActive ||
+            IsCinematicActive || IsDialogueActive ||
             (progressUI != null && progressUI.IsBlockingGameplay) ||
             (shopSystem != null && shopSystem.IsOpen) ||
             (fishMarketSystem != null && fishMarketSystem.IsOpen) || IsFishingActive || IsResultVisible);
-        shopSystem.SetInputBlocker(() => IsCinematicActive || IsFishingActive || IsResultVisible ||
-            (progressUI != null && progressUI.IsBlockingGameplay) || (fishMarketSystem != null && fishMarketSystem.IsOpen));
-        fishMarketSystem.SetInputBlocker(() => IsCinematicActive || IsFishingActive || IsResultVisible ||
-            (progressUI != null && progressUI.IsBlockingGameplay) || (shopSystem != null && shopSystem.IsOpen));
-
         var follow = gameCamera.gameObject.GetComponent<CameraFollow2D>();
         if (follow == null) follow = gameCamera.gameObject.AddComponent<CameraFollow2D>();
         follow.Target = player.transform;
         follow.SetWorldBounds(map.MapSize);
+        follow.SnapToTarget();
 
         openingSequence = gameObject.AddComponent<FishingOpeningSequence>();
         openingSequence.Setup(earlyGameProgress, saveSystem, character, gameCamera, follow,
-            map.GetFishingSpot(EarlyGameQuestSystem.FirstLakeId), openingSettings);
+            map.GetFishingSpot(EarlyGameQuestSystem.FirstLakeId), openingSettings, story, audioDirector, fishCatalog[0].Icon,
+            () => playerDebt.IsGameCleared && playerDebt.IsFullyRepaid && earlyGameProgress.HasSeenStoryBeat("final_report") &&
+                  !IsDialogueActive && !IsFishingActive && !IsResultVisible && !shopSystem.IsOpen && !fishMarketSystem.IsOpen && !progressUI.IsBlockingGameplay,
+            BuildEndingSummary, () => playerDebt.InitialDebt);
+    }
+
+    private bool HasLegendaryCatch() => fishCatalog.Exists(fish => fish != null && fish.Rarity == FishRarity.Legendary &&
+        fishInventory.GetLifetimeCaught(fish.Id) > 0);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private bool HandlePresentationShortcut(KeyCode key)
+    {
+        if (!PresentationMode) return false;
+        switch (key)
+        {
+            case KeyCode.F6:
+                wallet.AddMoney(30000);
+                progressUI.ShowPresentationStatus("발표 모드 · 30,000G 지급");
+                audioDirector?.PlayUiClick();
+                return true;
+            case KeyCode.F7:
+                int remaining = playerDebt.RemainingDebt;
+                if (remaining > 0)
+                {
+                    // Fund only the shortfall, then use precisely the same repayment method as the menu.
+                    wallet.AddMoney(Mathf.Max(0, remaining - wallet.Balance));
+                    progressUI.RepayDebtForPresentation(remaining);
+                }
+                else progressUI.ShowPresentationStatus("이미 모든 빚을 갚았습니다.");
+                return true;
+            case KeyCode.F8:
+                if (IsFishingActive)
+                {
+                    progress = 0;
+                    escape = 0;
+                    ResetFishing("낚시를 취소했습니다.");
+                }
+                resultTimer = resultDelayTimer = 0;
+                resultFish = null;
+                newFishResult = false;
+                npcDialogue.DismissForPresentation();
+                shopSystem.CloseShop(immediate: true);
+                fishMarketSystem.CloseShop(immediate: true);
+                progressUI.DismissForPresentation();
+                openingSequence.ReplayEndingForPresentation();
+                return true;
+            default:
+                return false;
+        }
+    }
+#endif
+
+    private string BuildEndingSummary()
+    {
+        int discovered = fishInventory.CreateSnapshot().FindAll(entry => entry.Discovered).Count;
+        int completed = 0;
+        if (achievementSystem.Definitions != null)
+            foreach (AchievementDefinition achievement in achievementSystem.Definitions)
+                if (achievement != null && achievementSystem.GetState(achievement.Id)?.Completed == true) completed++;
+        int minutes = Mathf.FloorToInt(Mathf.Min(earlyGameProgress.PlaySeconds / 60f, 5256000f));
+        string mode = openingSequence != null && openingSequence.IsPresentationPreview ? "엔딩 시연 · 실제 진행은 유지됩니다.\n" : "";
+        return mode + $"남은 빚  {playerDebt.RemainingDebt:N0}G\n총 포획  {fishInventory.TotalLifetimeCaught:N0}마리\n발견한 종류  {discovered}종\n완료한 업적  {completed}개\n전설 물고기  {(HasLegendaryCatch() ? "포획" : "기록 없음")}\n플레이 시간  {minutes / 60}시간 {minutes % 60}분";
     }
 
     private static GameObject CreateRect(string objectName, Vector2 position, Vector2 size, Color color, int sortingOrder)
@@ -244,6 +331,14 @@ public sealed class FishingGameController : MonoBehaviour
             if (!initialized) return;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (PresentationMode)
+        {
+            if (Input.GetKeyDown(KeyCode.F8) && HandlePresentationShortcut(KeyCode.F8)) return;
+            if (Input.GetKeyDown(KeyCode.F6)) HandlePresentationShortcut(KeyCode.F6);
+            if (Input.GetKeyDown(KeyCode.F7)) HandlePresentationShortcut(KeyCode.F7);
+        }
+#endif
         if (regionNoticeTimer > 0f) regionNoticeTimer -= Time.unscaledDeltaTime;
 
         if (resultDelayTimer > 0f)
@@ -270,7 +365,7 @@ public sealed class FishingGameController : MonoBehaviour
             }
         }
 
-        if (IsCinematicActive)
+        if (IsCinematicActive || IsDialogueActive)
         {
             character?.StopMovement();
             return;
@@ -289,18 +384,6 @@ public sealed class FishingGameController : MonoBehaviour
                 return;
             }
             if (character != null) character.Move();
-            if (shopSystem != null && shopSystem.IsPlayerInRange)
-            {
-                actionHint = "";
-                actionAvailable = false;
-                return;
-            }
-            if (fishMarketSystem != null && fishMarketSystem.IsPlayerInRange)
-            {
-                actionHint = "";
-                actionAvailable = false;
-                return;
-            }
             FishingSpotDefinition nearbySpot = character != null ? map.GetNearestFishingSpot(character.transform.position) : null;
             FishingSpotDefinition lockedSpot = nearbySpot == null && character != null
                 ? map.GetNearestLockedFishingSpot(character.transform.position)
@@ -310,11 +393,7 @@ public sealed class FishingGameController : MonoBehaviour
                 : null;
             UpdateRegionNotice(regionSpot ?? nearbySpot ?? lockedSpot);
             if (regionSpot != null) areaProgress?.NotifyAreaEntered(regionSpot.Id);
-            actionHint = nearbySpot != null
-                ? "낚시하기"
-                : lockedSpot != null ? "아직 들어갈 수 없는 지역입니다" : "";
-            actionAvailable = nearbySpot != null;
-            if (nearbySpot != null && Input.GetKeyDown(KeyCode.F)) Cast(nearbySpot);
+            UpdateInteraction(nearbySpot, lockedSpot);
         }
         else if (state == State.Waiting)
         {
@@ -323,6 +402,43 @@ public sealed class FishingGameController : MonoBehaviour
             if (waitTimer <= 0) Bite();
         }
         else if (state == State.Reeling) Reel();
+    }
+
+    private void UpdateInteraction(FishingSpotDefinition fishingSpot, FishingSpotDefinition lockedSpot)
+    {
+        Vector2 position = character.transform.position;
+        string npcId = npcDialogue.FindNearest(position, out float npcDistance);
+        float rodDistance = shopSystem.GetInteractionDistance(position);
+        float marketDistance = fishMarketSystem.GetInteractionDistance(position);
+        float fishingDistance = fishingSpot == null ? float.PositiveInfinity : Vector2.Distance(position, fishingSpot.ShorePosition);
+        float closest = Mathf.Min(npcDistance, rodDistance, marketDistance, fishingDistance);
+        bool pressed = !IsResultVisible && Input.GetKeyDown(KeyCode.F);
+        actionAvailable = !float.IsPositiveInfinity(closest) && !IsResultVisible;
+        if (!actionAvailable)
+        {
+            actionHint = lockedSpot != null ? "아직 들어갈 수 없는 지역입니다" : "";
+            return;
+        }
+        if (closest == npcDistance)
+        {
+            actionHint = "대화하기";
+            if (pressed) npcDialogue.Begin(npcId);
+        }
+        else if (closest == marketDistance)
+        {
+            actionHint = "물고기 판매";
+            if (pressed) fishMarketSystem.OpenShop();
+        }
+        else if (closest == rodDistance)
+        {
+            actionHint = "낚시 상점 열기";
+            if (pressed) shopSystem.OpenShop();
+        }
+        else
+        {
+            actionHint = "낚시하기";
+            if (pressed) Cast(fishingSpot);
+        }
     }
 
     private void Cast(FishingSpotDefinition spot)
@@ -366,6 +482,10 @@ public sealed class FishingGameController : MonoBehaviour
         character?.SetReeling(true);
         reelUiReveal = 0f;
         currentFish = activeFishingSpot != null ? activeFishingSpot.SelectFish(fishCatalog) : fishCatalog[Random.Range(0, fishCatalog.Count)];
+        if (currentFish?.Rarity == FishRarity.Legendary &&
+            (earlyGameProgress.ActiveQuest?.Id != EarlyGameQuestSystem.LegendaryQuestId ||
+             (!string.IsNullOrEmpty(legendaryRodId) && EquippedRodId != legendaryRodId)))
+            currentFish = activeFishingSpot?.SelectFish(fishCatalog.FindAll(fish => fish != null && fish.Rarity != FishRarity.Legendary));
         if (currentFish == null)
         {
             ResetFishing("이 낚시터의 물고기 정보를 불러오지 못했습니다.");
@@ -374,11 +494,13 @@ public sealed class FishingGameController : MonoBehaviour
         fishPosition = Random.Range(.15f, .85f); reelPosition = .4f; reelVelocity = 0; fishVelocity = Random.Range(-.15f, .15f);
         directionTimer = Random.Range(AdjustedDirectionInterval * .65f, AdjustedDirectionInterval * 1.35f);
         progress = escape = 0;
-        locationTitle = $"입질!  {currentFish.DisplayName} · {currentFish.RarityName}";
+        bool legendary = currentFish.Rarity == FishRarity.Legendary;
+        locationTitle = legendary ? "전설의 입질!" : $"입질!  {currentFish.DisplayName} · {currentFish.RarityName}";
         actionHint = "SPACE를 누르면 오른쪽 · 놓으면 왼쪽";
         actionAvailable = true;
         if (bobber != null) bobber.GetComponent<SpriteRenderer>().color = Color.yellow;
-        audioDirector?.PlayBite();
+        if (legendary && villageStory.LegendaryBite != null) audioDirector?.PlayStoryCue(villageStory.LegendaryBite);
+        else audioDirector?.PlayBite();
         // The reel is the minigame's continuous tension bed. It starts with the bite and
         // stays active regardless of button input until ResetFishing ends the minigame.
         audioDirector?.SetReeling(true);
@@ -458,13 +580,14 @@ public sealed class FishingGameController : MonoBehaviour
             string caughtSpotId = activeFishingSpot != null ? activeFishingSpot.Id : "";
             string usedRodId = rodInventory != null ? rodInventory.EquippedRodId : "";
             newFishResult = fishInventory.Add(currentFish.Id);
+            if (newFishResult) earlyGameProgress?.NotifyCodexDiscovery();
             earlyGameProgress?.NotifyFishCaught(currentFish.Id, currentFish.Rarity, caughtSpotId, usedRodId);
             if (activeFishingSpot != null) FishingWorldFx.SpawnCatchSplash(activeFishingSpot.BobberPosition);
         }
         achievementSystem?.NotifyFishingResolved(caughtFish ? FishingResolution.Success :
             escapedFish ? FishingResolution.Failure : FishingResolution.Cancelled, caughtFish ? currentFish : null);
         resultTimer = caughtFish || escapedFish ? 5.5f : 0f;
-        resultDelayTimer = caughtFish || escapedFish ? .34f : 0f;
+        resultDelayTimer = caughtFish && resultFish?.Rarity == FishRarity.Legendary ? .85f : caughtFish || escapedFish ? .34f : 0f;
         resultUiReveal = 0f;
         newFishUiReveal = 0f;
         state = State.Explore;
@@ -492,6 +615,11 @@ public sealed class FishingGameController : MonoBehaviour
     {
         if (!resultSuccess || catchResultSoundPlayed) return;
         catchResultSoundPlayed = true;
+        if (resultFish?.Rarity == FishRarity.Legendary && villageStory.LegendarySuccess != null)
+        {
+            audioDirector?.PlayStoryCue(villageStory.LegendarySuccess);
+            return;
+        }
         audioDirector?.PlayCatchSuccess();
     }
 
@@ -499,7 +627,7 @@ public sealed class FishingGameController : MonoBehaviour
     {
         if ((progressUI != null && progressUI.IsBlockingGameplay) ||
             (shopSystem != null && shopSystem.IsOpen) ||
-            (fishMarketSystem != null && fishMarketSystem.IsOpen) || IsCinematicActive) return;
+            (fishMarketSystem != null && fishMarketSystem.IsOpen) || IsCinematicActive || IsDialogueActive) return;
 
         float uiScale = Mathf.Clamp(Screen.height / 1080f, .8f, 2f);
         Matrix4x4 previousMatrix = GUI.matrix;
@@ -526,7 +654,7 @@ public sealed class FishingGameController : MonoBehaviour
 
         if (state == State.Explore)
         {
-            DrawRegionNotice(screenWidth, hud);
+            DrawRegionNotice(screenWidth, screenHeight, hud);
             if (actionPromptVisibility > 0f)
             {
                 Color old = GUI.color;
@@ -614,13 +742,24 @@ public sealed class FishingGameController : MonoBehaviour
         string[] pieces = displayName.Split('·');
         regionTitle = pieces[0].Trim();
         regionSubtitle = pieces.Length > 1 ? pieces[1].Trim() + " 지역" : "낚시 지역";
+        advancedLakeOpening = regionId == EarlyGameQuestSystem.ThirdLakeId && earlyGameProgress.MarkStoryBeat("advanced_lake_intro");
+        if (regionId == EarlyGameQuestSystem.SecondLakeId && earlyGameProgress.MarkStoryBeat("deep_lake_intro"))
+            regionSubtitle = "마을 연못과는 다른 물고기들이 살고 있는 곳.";
+        if (advancedLakeOpening)
+        {
+            regionSubtitle = "전설의 물고기가 마지막으로 목격된 호수.";
+            if (villageStory.AdvancedLakeCue != null) audioDirector?.PlayStoryCue(villageStory.AdvancedLakeCue);
+            else audioDirector?.PlaySplash();
+        }
         regionNoticeTimer = RegionNoticeDuration;
     }
 
-    private void DrawRegionNotice(float screenWidth, FishingHudSettings hud)
+    private void DrawRegionNotice(float screenWidth, float screenHeight, FishingHudSettings hud)
     {
         if (regionNoticeTimer <= 0f || string.IsNullOrWhiteSpace(regionTitle)) return;
         float elapsed = RegionNoticeDuration - regionNoticeTimer;
+        if (advancedLakeOpening && elapsed < .65f)
+            FishingUiTheme.DrawFlatRect(new Rect(0, 0, screenWidth, screenHeight), new Color(.02f, .06f, .09f, (1f - elapsed / .65f) * .65f));
         float alpha = Mathf.Clamp01(Mathf.Min(elapsed / .2f, regionNoticeTimer / .25f));
         Color old = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, alpha);
@@ -643,9 +782,10 @@ public sealed class FishingGameController : MonoBehaviour
         GUI.color = new Color(1f, 1f, 1f, reveal);
         var panel = new Rect((screenWidth - width) * .5f, (screenHeight - height) * .5f, width, height);
         FishingUiTheme.DrawPanel(panel);
-        Color resultColor = resultSuccess ? FishingUiTheme.AccentBright : FishingUiTheme.Danger;
+        bool legendary = resultSuccess && resultFish?.Rarity == FishRarity.Legendary;
+        Color resultColor = legendary ? FishingUiTheme.Gold : resultSuccess ? FishingUiTheme.AccentBright : FishingUiTheme.Danger;
         FishingUiTheme.DrawTitlePlate(new Rect(panel.x + 70f, panel.y - 16f, panel.width - 140f, 58f),
-            resultSuccess ? (firstCatchResult ? "첫 물고기를 낚았다!" : "낚았다!") : "놓쳤다!", resultColor);
+            legendary ? "전설의 물고기를 잡았다!" : resultSuccess ? (firstCatchResult ? "첫 물고기를 낚았다!" : "낚았다!") : "놓쳤다!", resultColor);
         float contentOffset = newFishResult ? 38f : 0f;
         if (resultSuccess && newFishResult)
         {
@@ -692,7 +832,8 @@ public sealed class FishingGameController : MonoBehaviour
 
     private float SpotDifficulty => activeFishingSpot != null ? Mathf.Max(.5f, activeFishingSpot.DifficultyMultiplier) : 1f;
     private float EffectiveSpotDifficulty => Mathf.Lerp(1f, SpotDifficulty, .55f);
-    private float AdjustedDirectionInterval => currentFish != null ? currentFish.DirectionChangeInterval / EffectiveSpotDifficulty * 1.15f : 1f;
+    private float AdjustedDirectionInterval => currentFish != null ? currentFish.DirectionChangeInterval / EffectiveSpotDifficulty *
+        (currentFish.Rarity == FishRarity.Legendary ? .78f : 1.15f) : 1f;
     private FishingRodDefinition EquippedRod => rodInventory?.GetEquipped(rodCatalog);
     private float AdjustedReelZoneSize
     {

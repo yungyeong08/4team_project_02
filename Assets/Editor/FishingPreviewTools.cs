@@ -9,7 +9,7 @@ public static class FishingPreviewTools
     private const string FishingScenePath = "Assets/Scenes/FishingDemo.unity";
     private const string SmokeTestSessionKey = "Fishing.PlayModeSmokeTest";
     private const string SmokeTestSavePathEnvironment = "FISHING_TEST_SAVE_PATH";
-    private const string ProgressionValidationSessionKey = "Fishing.ProgressionValidation.ContentExpansionV1";
+    private const string ProgressionValidationSessionKey = "Fishing.ProgressionValidation.NpcReportsV1";
 
     private const string MapConfigPath = "Assets/Resources/Data/FishingMapConfig.asset";
     private const string BalanceConfigPath = "Assets/Resources/Data/FishingBalanceConfig.asset";
@@ -35,6 +35,12 @@ public static class FishingPreviewTools
         EnsureQuestConfig();
         EnsureAchievementConfig();
         EnsureDebtConfig();
+        if (AssetDatabase.LoadAssetAtPath<FishingVillageStory>("Assets/Resources/Data/FishingVillageStory.asset") == null)
+        {
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<FishingVillageStory>(),
+                "Assets/Resources/Data/FishingVillageStory.asset");
+            AssetDatabase.SaveAssets();
+        }
         if (!SessionState.GetBool(ProgressionValidationSessionKey, false))
         {
             ValidateProgressionSystems();
@@ -60,8 +66,11 @@ public static class FishingPreviewTools
     // Public entry point for command-line validation and repeatable scene generation.
     public static void RebuildMapAndCreateConfig()
     {
+        FishingNpcArtImport.PrepareNpcAssets();
+        PixelMapBuilder.PrepareMapTiles();
         RefreshArtPreview();
         ValidateMapConfiguration();
+        EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
     }
 
     [MenuItem("Tools/Fishing/Validate Progression Systems")]
@@ -79,15 +88,20 @@ public static class FishingPreviewTools
             throw new System.InvalidOperationException("Achievement config must contain the requested 27 achievements.");
         if (debtConfig.InitialDebt != 30000)
             throw new System.InvalidOperationException("Initial debt must be configured to 30,000G.");
-        for (int i = 1; i <= 18; i++)
+        string expectedQuest = EarlyGameQuestSystem.BeginnerQuestId;
+        var chain = new System.Collections.Generic.HashSet<string>();
+        string previousQuest = "";
+        while (!string.IsNullOrWhiteSpace(expectedQuest))
         {
-            string prefix = $"main_{i:00}_";
-            EarlyQuestDefinition quest = questConfig.Quests.Find(candidate => candidate != null && candidate.Id.StartsWith(prefix));
-            if (quest == null || quest.Type != QuestType.Main)
-                throw new System.InvalidOperationException($"Main Quest {i:00} is missing.");
-            if (i < 18 && (string.IsNullOrWhiteSpace(quest.NextQuestId) || !quest.NextQuestId.StartsWith($"main_{i + 1:00}_")))
-                throw new System.InvalidOperationException($"Main Quest {i:00} does not point to the next quest.");
+            EarlyQuestDefinition quest = questConfig.Quests.Find(candidate => candidate?.Id == expectedQuest);
+            if (quest == null || quest.Type != QuestType.Main || !chain.Add(quest.Id) || quest.AutoAccept ||
+                (quest.RequiredQuestId ?? "") != previousQuest || string.IsNullOrWhiteSpace(quest.QuestGiverNpcId))
+                throw new System.InvalidOperationException($"Invalid NPC quest chain at {expectedQuest}.");
+            previousQuest = quest.Id;
+            expectedQuest = quest.NextQuestId;
         }
+        if (chain.Count != 18 || previousQuest != EarlyGameQuestSystem.FinalDebtQuestId)
+            throw new System.InvalidOperationException("The main chain must cover every quest and end at the merchant.");
         if (questConfig.Quests.FindAll(quest => quest != null && quest.Type == QuestType.Side).Count != 4)
             throw new System.InvalidOperationException("The finalized quest config must contain four NPC side quests.");
 
@@ -187,57 +201,71 @@ public static class FishingPreviewTools
             debt.InitializeNewGame(5000);
             EarlyGameQuestSystem quests = validationObject.AddComponent<EarlyGameQuestSystem>();
             quests.Setup(validationObject.transform, wallet, FishingMapConfig.CreateDefaultSpots()[0], null, null, debt, rods);
+            debt.RequiresFinalQuestReport = true;
             debt.DebtRepaid += quests.NotifyDebtRepaid;
-            for (int i = 0; i < 2; i++)
-                quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, EarlyGameQuestSystem.UpgradeRodId);
-            for (int i = 0; i < 3; i++)
-                quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishSold(5);
-            if (quests.ActiveQuest?.Goal != EarlyQuestGoal.RepayDebt)
-                throw new System.InvalidOperationException("Finalized Quest 04 did not activate after catch and sale objectives.");
-            if (debt.TryRepay(wallet, 100) != 100 || quests.QuestProgress != 100 ||
-                debt.TryRepay(wallet, 200) != 200 || quests.QuestProgress != 300 ||
-                debt.TryRepay(wallet, 200) != 200)
-                throw new System.InvalidOperationException("Debt repayment event progress did not accumulate 100 + 200 + 200.");
-            quests.NotifyFishCaught("validation_a", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishCaught("validation_b", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishCaught("validation_c", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            if (quests.ActiveQuest?.Id != "main_06_skill" || quests.CompletedQuestIds.Count != 5 ||
-                debt.RemainingDebt != 4500 || debt.LifetimeRepaid != 500 || wallet.Balance != 2800)
-                throw new System.InvalidOperationException("Finalized Quest 01-05 progression, unique fish, rewards, or debt balance failed.");
+            void Accept(string id)
+            {
+                if (quests.ActiveQuest != null || quests.NextMainQuest?.Id != id ||
+                    !quests.TryAcceptQuest(id, quests.NextMainQuest.QuestGiverNpcId))
+                    throw new System.InvalidOperationException("NPC did not offer " + id);
+            }
+            void Report()
+            {
+                EarlyQuestDefinition quest = quests.ActiveQuest;
+                if (quest == null || !quests.CanReport(quest.Id) || quests.TryReportQuest(quest.Id, "wrong-npc") ||
+                    !quests.TryReportQuest(quest.Id, quest.QuestGiverNpcId) ||
+                    quests.TryReportQuest(quest.Id, quest.QuestGiverNpcId))
+                    throw new System.InvalidOperationException("NPC report failed for " + quest?.Id);
+            }
+            void Catch(int count, string spot = EarlyGameQuestSystem.FirstLakeId, FishRarity rarity = FishRarity.Common,
+                string rod = FishingRodCatalog.DefaultRodId)
+            {
+                for (int i = 0; i < count; i++) quests.NotifyFishCaught("validation_" + i, rarity, spot, rod);
+            }
 
-            for (int i = 0; i < 10; i++)
-                quests.NotifyFishCaught("repeat", FishRarity.Common, EarlyGameQuestSystem.FirstLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishSold(10);
-            if (quests.ActiveQuest?.Id != "main_09_new_area" || !quests.IsQuestCompleted("main_08_better_gear"))
-                throw new System.InvalidOperationException("Catch, sale, and owned second-rod objectives did not advance Quest 06-08.");
+            Catch(3);
+            if (quests.ActiveQuest != null || quests.GetQuestProgress(EarlyGameQuestSystem.BeginnerQuestId) != 0)
+                throw new System.InvalidOperationException("An unaccepted quest progressed.");
+            Accept(EarlyGameQuestSystem.BeginnerQuestId);
+            Catch(3);
+            if (wallet.Balance != 2000 || !quests.CanReport(EarlyGameQuestSystem.BeginnerQuestId))
+                throw new System.InvalidOperationException("Rewards must wait for the completion report.");
+            quests.Restore(JsonUtility.FromJson<EarlyGameProgressSaveData>(JsonUtility.ToJson(quests.CreateSnapshot())));
+            Report();
+            Accept(EarlyGameQuestSystem.FirstSaleQuestId); quests.NotifyFishSold(5); Report();
+            Accept("main_01_new_rod"); Catch(2, rod: EarlyGameQuestSystem.UpgradeRodId); Report();
+            Accept("main_04_debt_start");
+            if (debt.TryRepay(wallet, 100) != 100 || quests.QuestProgress != 100 || debt.TryRepay(wallet, 400) != 400)
+                throw new System.InvalidOperationException("Debt event progress did not accumulate.");
+            Report();
+            Accept("main_05_variety"); Catch(3); Report();
+            Accept("main_06_skill"); Catch(10); Report();
+            Accept("main_07_regular"); quests.NotifyFishSold(10); Report();
+            Accept("main_08_better_gear"); Report();
             quests.NotifyAreaEntered(EarlyGameQuestSystem.SecondLakeId);
-            for (int i = 0; i < 5; i++)
-                quests.NotifyFishCaught("deep_repeat", FishRarity.Uncommon, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishCaught("rare_a", FishRarity.Rare, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
-            quests.NotifyFishCaught("rare_b", FishRarity.Rare, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
-            if (debt.TryRepay(wallet, 2000) != 2000)
-                throw new System.InvalidOperationException("Quest 12 debt transaction failed.");
-            for (int i = 0; i < 30; i++)
-                quests.NotifyFishCaught("skilled_repeat", FishRarity.Common, EarlyGameQuestSystem.SecondLakeId, FishingRodCatalog.DefaultRodId);
-            if (!rods.TryAddAndEquip(EarlyGameQuestSystem.ThirdRodId))
-                throw new System.InvalidOperationException("Third rod setup failed.");
-            quests.NotifyRodPurchased(EarlyGameQuestSystem.ThirdRodId);
-            quests.NotifyAreaEntered(EarlyGameQuestSystem.ThirdLakeId);
-            for (int i = 0; i < 8; i++)
-                quests.NotifyFishCaught("legend_trace_" + i, FishRarity.Rare, EarlyGameQuestSystem.ThirdLakeId, EarlyGameQuestSystem.ThirdRodId);
-            if (quests.ActiveQuest?.Id != "main_17_legend" || quests.GetQuestProgress("main_16_legend_trace") != 8)
-                throw new System.InvalidOperationException("Quest 13-16 progression failed.");
-
-            // The current catalog intentionally has no Legendary fish. A synthetic event proves the prepared hook only.
-            quests.NotifyFishCaught("future_legendary", FishRarity.Legendary,
-                EarlyGameQuestSystem.ThirdLakeId, EarlyGameQuestSystem.ThirdRodId);
+            quests.NotifyAreaEntered(EarlyGameQuestSystem.FirstLakeId);
+            Accept("main_09_new_area"); Report();
+            Accept("main_10_adapt"); Catch(5, EarlyGameQuestSystem.SecondLakeId); Report();
+            Accept("main_11_rare"); Catch(2, EarlyGameQuestSystem.SecondLakeId, FishRarity.Rare); Report();
+            Accept("main_12_debt_path");
+            if (debt.TryRepay(wallet, 2000) != 2000) throw new System.InvalidOperationException("Quest 12 repayment failed.");
+            Report();
+            Accept("main_13_skilled"); Catch(30); Report();
+            Accept("main_14_best_gear");
+            if (!rods.TryAddAndEquip(EarlyGameQuestSystem.ThirdRodId)) throw new System.InvalidOperationException("Third rod setup failed.");
+            quests.NotifyRodPurchased(EarlyGameQuestSystem.ThirdRodId); Report();
+            Accept("main_15_challenge"); quests.NotifyAreaEntered(EarlyGameQuestSystem.ThirdLakeId); Report();
+            Accept("main_16_legend_trace"); Catch(8, EarlyGameQuestSystem.ThirdLakeId, FishRarity.Rare); Report();
+            quests.SetLegendaryAvailability(false);
+            if (quests.CanAccept(quests.NextMainQuest)) throw new System.InvalidOperationException("An unavailable legendary quest was offered.");
+            quests.SetLegendaryAvailability(true);
+            Accept(EarlyGameQuestSystem.LegendaryQuestId); Catch(1, EarlyGameQuestSystem.ThirdLakeId, FishRarity.Legendary); Report();
             int finalDebt = debt.RemainingDebt;
-            if (debt.TryRepay(wallet, finalDebt) != finalDebt)
-                throw new System.InvalidOperationException("Final debt repayment failed.");
-            if (!quests.NextRegionReady || quests.ActiveQuest != null || quests.CompletedQuestIds.Count != 18 ||
-                !quests.IsQuestRewardGranted("main_18_final_debt") || !debt.IsGameCleared)
-                throw new System.InvalidOperationException("Quest 17-18, one-time reward state, or game clear failed.");
+            if (debt.TryRepay(wallet, finalDebt) != finalDebt || debt.IsGameCleared)
+                throw new System.InvalidOperationException("Final repayment must not clear the game before reporting.");
+            Accept(EarlyGameQuestSystem.FinalDebtQuestId); Report();
+            if (!quests.NextRegionReady || quests.ActiveQuest != null || quests.CompletedQuestIds.Count != 18 || !debt.IsGameCleared)
+                throw new System.InvalidOperationException("Final NPC report did not clear the game.");
 
             int moneyBeforeRestore = wallet.Balance;
             EarlyGameProgressSaveData questRoundTrip = JsonUtility.FromJson<EarlyGameProgressSaveData>(
@@ -284,6 +312,12 @@ public static class FishingPreviewTools
             quests.NotifyFishSold(new FishDefinition { Id = "side_uncommon", Rarity = FishRarity.Uncommon }, 3, 300);
             quests.NotifyFishSold(new FishDefinition { Id = "side_common", Rarity = FishRarity.Common }, 2, 100);
 
+            if (wallet.Balance != 0 ||
+                !quests.TryReportQuest("side_veteran_practice", "VeteranFisher") ||
+                !quests.TryReportQuest("side_veteran_proof", "VeteranFisher") ||
+                !quests.TryReportQuest("side_merchant_order", "FishMerchant") ||
+                !quests.TryReportQuest("side_merchant_special", "FishMerchant"))
+                throw new System.InvalidOperationException("Side quest goals must await NPC report.");
             if (quests.ActiveSideQuestIds.Count != 0 || quests.QuestProgress != 0 ||
                 !quests.IsQuestCompleted("side_veteran_practice") ||
                 !quests.IsQuestCompleted("side_veteran_proof") ||
@@ -397,7 +431,8 @@ public static class FishingPreviewTools
     [MenuItem("Tools/Fishing/Run PlayMode Smoke Test")]
     public static void RunPlayModeSmokeTest()
     {
-        string testSavePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fishing-playmode-smoke-save.json");
+        string testSavePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "fishing-playmode-smoke-" + System.Guid.NewGuid().ToString("N") + ".json");
         System.Environment.SetEnvironmentVariable(SmokeTestSavePathEnvironment, testSavePath);
         DeleteSmokeTestSaveFiles(testSavePath);
         EditorSceneManager.OpenScene(FishingScenePath, OpenSceneMode.Single);
@@ -455,6 +490,17 @@ public static class FishingPreviewTools
                 throw new System.InvalidOperationException("The isolated smoke-test save could not be reset.");
 
             Vector3 originalPosition = player.transform.position;
+            ValidateVillageRoutes(builder, player);
+            ValidateNpcRuntime(builder, player, earlyGameQuests, controller);
+            if (!controller.PresentationMode)
+            {
+                int startingBalance = wallet.Balance;
+                var shortcuts = typeof(FishingGameController).GetMethod("HandlePresentationShortcut",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (shortcuts == null || (bool)shortcuts.Invoke(controller, new object[] { KeyCode.F6 }) ||
+                    wallet.Balance != startingBalance || saveSystem.IsPresentationSave)
+                    throw new System.InvalidOperationException("Presentation shortcuts or save routing leaked into regular play.");
+            }
             for (int i = 0; i < builder.FishingSpots.Count; i++)
             {
                 FishingSpotDefinition spot = builder.FishingSpots[i];
@@ -521,6 +567,123 @@ public static class FishingPreviewTools
             SessionState.SetBool(SmokeTestSessionKey, false);
             FinishSmokeTest(1);
         }
+    }
+
+    private static void ValidateNpcRuntime(PixelMapBuilder builder, PixelCharacter player,
+        EarlyGameQuestSystem quests, FishingGameController controller)
+    {
+        FishingNpcDialogue dialogue = Object.FindFirstObjectByType<FishingNpcDialogue>();
+        if (dialogue == null || !controller.IsCinematicActive || quests.ActiveQuest != null || quests.OpeningSeen)
+            throw new System.InvalidOperationException("New game must start with the prologue and no accepted quest.");
+        Vector3 previous = player.transform.position;
+        foreach (string id in new[] { EarlyGameQuestSystem.VeteranNpcId, EarlyGameQuestSystem.MerchantNpcId })
+        {
+            Vector2 position = dialogue.Locate(id) ?? throw new System.InvalidOperationException("NPC is missing: " + id);
+            Transform instance = builder.transform.Find(FishingVillageStory.NpcName(id));
+            if (instance == null || instance.GetComponent<CircleCollider2D>() == null ||
+                instance.GetComponent<SpriteRenderer>()?.sprite == null || builder.IsWalkable(position))
+                throw new System.InvalidOperationException("NPC sprite or contact collider is missing: " + id);
+        }
+        player.transform.position = builder.VeteranPosition + new Vector2(-.8f, 0f);
+        if (dialogue.FindNearest(player.transform.position, out _) != EarlyGameQuestSystem.VeteranNpcId ||
+            !dialogue.Begin(EarlyGameQuestSystem.VeteranNpcId) || !dialogue.IsBlocking ||
+            !quests.HasMetNpc(EarlyGameQuestSystem.VeteranNpcId))
+            throw new System.InvalidOperationException("Nearby NPC interaction did not start or persist.");
+        typeof(FishingNpcDialogue).GetMethod("Close", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.Invoke(dialogue, null);
+        if (dialogue.IsOpen) throw new System.InvalidOperationException("Closing the NPC dialogue did not release it.");
+        player.transform.position = previous;
+        Debug.Log("NPC_RUNTIME_OK: prologue, two imported NPCs, colliders, nearest interaction and dialogue state verified.");
+    }
+
+    private static void ValidateVillageRoutes(PixelMapBuilder map, PixelCharacter player)
+    {
+        Physics2D.SyncTransforms();
+        var visited = new System.Collections.Generic.HashSet<Vector2Int>();
+        var queue = new System.Collections.Generic.Queue<Vector2Int>();
+        const float interval = .65f;
+        Vector2 origin = map.PlayerStart;
+        queue.Enqueue(Vector2Int.zero);
+        visited.Add(Vector2Int.zero);
+        Vector2Int[] steps = { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
+        while (queue.Count > 0)
+        {
+            Vector2Int cell = queue.Dequeue();
+            foreach (Vector2Int step in steps)
+            {
+                Vector2Int next = cell + step;
+                if (visited.Contains(next) || !map.IsWalkable(origin + interval * (Vector2)next, player.transform)) continue;
+                visited.Add(next);
+                queue.Enqueue(next);
+            }
+        }
+
+        void Reachable(Vector2 point)
+        {
+            foreach (Vector2Int cell in visited)
+                if (Vector2.Distance(origin + interval * (Vector2)cell, point) < .95f) return;
+            throw new System.InvalidOperationException($"No route from village entrance to {point}.");
+        }
+
+        Reachable(map.VeteranPosition);
+        Reachable(map.MerchantPosition);
+        Reachable(map.FishMarket.position);
+        Reachable(map.FishingShop.position);
+        if (!map.IsWalkable(origin, player.transform)) throw new System.InvalidOperationException("Entrance is blocked.");
+        foreach (FishingSpotDefinition spot in map.FishingSpots)
+        {
+            Reachable(spot.ShorePosition);
+            if (!map.IsWalkable(spot.ShorePosition, player.transform) || map.IsWalkable(spot.BobberPosition, player.transform))
+                throw new System.InvalidOperationException($"Invalid shore or water collision at {spot.Id}.");
+        }
+        ValidateTilemaps(map);
+        Debug.Log("VILLAGE_ROUTES_OK: entrance, two NPCs, two shops, all three shores and water collisions verified.");
+    }
+
+    private static void ValidateTilemaps(PixelMapBuilder map)
+    {
+        var layers = map.GetComponentsInChildren<UnityEngine.Tilemaps.Tilemap>();
+        var ground = System.Array.Find(layers, layer => layer.name == "Grass");
+        var road = System.Array.Find(layers, layer => layer.name == "Dirt Roads and Plaza");
+        if (ground == null || road == null || layers.Length != 2 + map.FishingSpots.Count)
+            throw new System.InvalidOperationException("Expected one ground map, one road map, and three lake maps.");
+        foreach (var layer in layers)
+            if (layer.layoutGrid.cellSize != Vector3.one || layer.layoutGrid.cellGap != Vector3.zero ||
+                layer.tileAnchor != new Vector3(.5f, .5f, 0f))
+                throw new System.InvalidOperationException("Tilemap alignment is inconsistent: " + layer.name);
+
+        var occupied = new System.Collections.Generic.HashSet<Vector3Int>();
+        foreach (Vector3Int cell in road.cellBounds.allPositionsWithin)
+            if (road.HasTile(cell)) occupied.Add(cell);
+        if (occupied.Count == 0) throw new System.InvalidOperationException("Missing dirt tiles.");
+        var queue = new System.Collections.Generic.Queue<Vector3Int>();
+        Vector3Int start = road.WorldToCell(map.PlayerStart);
+        if (!occupied.Remove(start)) throw new System.InvalidOperationException("The village entrance is outside the dirt path.");
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            Vector3Int cell = queue.Dequeue();
+            foreach (Vector3Int step in new[] { Vector3Int.left, Vector3Int.right, Vector3Int.up, Vector3Int.down })
+                if (occupied.Remove(cell + step)) queue.Enqueue(cell + step);
+        }
+        if (occupied.Count != 0) throw new System.InvalidOperationException("Isolated dirt tiles found.");
+        foreach (Vector3Int cell in ground.cellBounds.allPositionsWithin)
+            if (!ground.HasTile(cell)) throw new System.InvalidOperationException("A grass cell is unpainted.");
+        foreach (Transform shop in new[] { map.FishMarket, map.FishingShop })
+            if (!road.HasTile(road.WorldToCell(shop.position + Vector3.down * .7f)))
+                throw new System.InvalidOperationException("The frontage does not reach " + shop.name);
+
+        if (Vector2.Distance(map.FishMarket.position, map.MerchantPosition) <= 3.4f ||
+            Vector2.Distance(map.FishingShop.position, map.FishMarket.position) <= 3.6f)
+            throw new System.InvalidOperationException("Shop and NPC interaction circles must not overlap.");
+        foreach (FishingSpotDefinition spot in map.FishingSpots)
+        {
+            var water = System.Array.Find(layers, layer => layer.name == "Water" && layer.transform.parent.name == spot.DisplayName + " Grid");
+            if (water == null || !water.HasTile(water.WorldToCell(spot.BobberPosition)) ||
+                water.HasTile(water.WorldToCell(spot.ShorePosition)))
+                throw new System.InvalidOperationException("The water/land tile boundary does not match the fishing spot.");
+        }
+        Debug.Log("MAP_TILE_ALIGNMENT_OK: connected roads, continuous grass, clear shop frontage, centered one-unit cells and shore alignment.");
     }
 
     private static void FinishSmokeTest(int exitCode)

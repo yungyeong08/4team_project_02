@@ -6,7 +6,7 @@ using UnityEngine;
 [Serializable]
 public sealed class FishingGameSaveData
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 12;
     public int Version = CurrentVersion;
     public int Money = 100;
     public List<FishInventory.FishProgress> FishProgress = new();
@@ -40,12 +40,14 @@ public sealed class GameSaveSystem : MonoBehaviour
     private Transform player;
     private Vector2 defaultPlayerPosition;
     private Vector2 mapSize;
+    private Func<Vector2, bool> isWalkable;
     private int defaultDebtAmount;
     private HashSet<string> validFishIds = new();
     private HashSet<string> validRodIds = new();
     private bool initialized;
     private bool dirty;
     private float dirtyAt;
+    private float lastWrittenPlaySeconds;
 
     public string LastStatus { get; private set; } = "";
     public event Action NewGameStarted;
@@ -54,14 +56,18 @@ public sealed class GameSaveSystem : MonoBehaviour
     {
         get
         {
+            string normalPath = Path.Combine(Application.persistentDataPath, SaveFileName);
 #if UNITY_EDITOR
             string testPath = Environment.GetEnvironmentVariable("FISHING_TEST_SAVE_PATH");
-            if (!string.IsNullOrWhiteSpace(testPath)) return testPath;
+            if (!string.IsNullOrWhiteSpace(testPath)) normalPath = testPath;
 #endif
-            return Path.Combine(Application.persistentDataPath, SaveFileName);
+            return IsPresentationSave
+                ? Path.Combine(Path.GetDirectoryName(normalPath) ?? "", "presentation-" + Path.GetFileName(normalPath))
+                : normalPath;
         }
     }
     private string BackupPath => SavePath + ".bak";
+    public bool IsPresentationSave { get; private set; }
 
     public void Setup(
         PlayerWallet playerWallet,
@@ -76,7 +82,7 @@ public sealed class GameSaveSystem : MonoBehaviour
         PlayerDebt debt,
         int newGameDebtAmount,
         AchievementSystem achievements = null,
-        FishingAreaProgress fishingAreas = null)
+        FishingAreaProgress fishingAreas = null, Func<Vector2, bool> canOccupy = null, bool presentation = false)
     {
         wallet = playerWallet;
         fishInventory = playerFishInventory;
@@ -89,6 +95,8 @@ public sealed class GameSaveSystem : MonoBehaviour
         defaultDebtAmount = Mathf.Max(0, newGameDebtAmount);
         defaultPlayerPosition = newGamePosition;
         mapSize = worldSize;
+        isWalkable = canOccupy;
+        IsPresentationSave = presentation;
         validFishIds.Clear();
         validRodIds.Clear();
         if (fishCatalog != null)
@@ -114,7 +122,10 @@ public sealed class GameSaveSystem : MonoBehaviour
 
     private void Update()
     {
-        if (initialized && dirty && Time.unscaledTime - dirtyAt >= AutoSaveDelay) Save();
+        if (!initialized) return;
+        if (!dirty && earlyGameProgress != null && earlyGameProgress.PlaySeconds >= lastWrittenPlaySeconds + 30f)
+            MarkDirty();
+        if (dirty && Time.unscaledTime - dirtyAt >= AutoSaveDelay) Save();
     }
 
     public void MarkDirty()
@@ -157,6 +168,7 @@ public sealed class GameSaveSystem : MonoBehaviour
             if (File.Exists(SavePath)) File.Copy(SavePath, BackupPath, true);
             File.Copy(tempPath, SavePath, true);
             File.Delete(tempPath);
+            lastWrittenPlaySeconds = data.EarlyGameProgress?.PlaySeconds ?? 0f;
             dirty = false;
             LastStatus = "게임을 저장했습니다.";
             return true;
@@ -219,9 +231,7 @@ public sealed class GameSaveSystem : MonoBehaviour
             // v9 expands the compact starter map into the shared three-lake overworld.
             // Older coordinates remain valid numbers but no longer point at a playable route,
             // so only the position is migrated; inventory, money, rods and progress are retained.
-            bool requiresStarterPosition = data.Version < 9 ||
-                data.EarlyGameProgress == null ||
-                data.EarlyGameProgress.TutorialStep <= (int)EarlyTutorialStep.ReachFirstLake;
+            bool requiresStarterPosition = data.Version < 9;
             Vector2 savedPosition = requiresStarterPosition
                 ? defaultPlayerPosition
                 : new Vector2(data.PlayerX, data.PlayerY);
@@ -233,6 +243,11 @@ public sealed class GameSaveSystem : MonoBehaviour
                 float halfHeight = mapSize.y * .5f - .5f;
                 savedPosition.x = Mathf.Clamp(savedPosition.x, -halfWidth, halfWidth);
                 savedPosition.y = Mathf.Clamp(savedPosition.y, -halfHeight, halfHeight);
+            }
+            if (isWalkable != null && !isWalkable(savedPosition))
+            {
+                savedPosition = defaultPlayerPosition;
+                requiresStarterPosition = true;
             }
             player.position = savedPosition;
             // v6 introduces the prologue and aligns the quest data with the tutorial's
@@ -270,7 +285,13 @@ public sealed class GameSaveSystem : MonoBehaviour
                 data.EarlyGameProgress.QuestProgress = 0;
                 data.EarlyGameProgress.NextRegionReady = false;
             }
+            if (data.Version < 11)
+            {
+                data.EarlyGameProgress ??= new EarlyGameProgressSaveData();
+                data.EarlyGameProgress.OpeningSeen = true;
+            }
             earlyGameProgress?.Restore(data.EarlyGameProgress);
+            lastWrittenPlaySeconds = earlyGameProgress?.PlaySeconds ?? 0f;
             areaProgress?.Restore(data.AreaProgress);
             achievementSystem?.Restore(data.AchievementProgress);
             // Persist the migrated starter position shortly after an older save loads,
@@ -333,6 +354,7 @@ public sealed class GameSaveSystem : MonoBehaviour
         achievementSystem?.ResetProgress();
         if (player != null) player.position = defaultPlayerPosition;
         earlyGameProgress?.ResetProgress();
+        lastWrittenPlaySeconds = 0f;
         dirty = false;
         LastStatus = "새 게임으로 시작했습니다.";
         NewGameStarted?.Invoke();

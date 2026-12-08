@@ -1,0 +1,213 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2c7f110a0900c247a4db85d4793955d, type: 3}
+  m_Name: FishingVillageStory
+  m_EditorClassIdentifier: Assembly-CSharp::FishingVillageStory
+  Prologue:
+  - Title: "평범한 어부의 하루"
+    Caption: "맑은 바다"
+    Background: {fileID: 2800000, guid: bf2ca44dcec57c14f995738fb18f1dc3, type: 3}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.86, g: 0.98, b: 1, a: 1}
+    Lines:
+    - "나는 작은 어촌에서 물고기를 잡으며 살아가는 평범한 어부였다."
+    - "매일 바다로 나가 물고기를 잡는 것이 나의 일상이었다."
+    - "조금 더 나은 삶을 위해 30,000G를 빌려 배와 장비를 마련했다."
+  - Title: "폭풍이 지나간 밤"
+    Caption: "폭풍"
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.29, g: 0.43, b: 0.66, a: 1}
+    Lines:
+    - "하지만 행복한 날들은 오래가지 않았다."
+    - "갑작스러운 폭풍으로 배가 부서지고 장비는 바다 깊이 사라졌다."
+  - Title: "남겨진 것"
+    Caption: "남은 빚: 30,000G"
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.55, g: 0.48, b: 0.4, a: 1}
+    Lines:
+    - "내게 남은 것은 낡은 낚싯대 하나와 30,000G의 빚뿐이었다."
+    - "다시 시작하기에는 너무 많은 것을 잃어버린 뒤였다."
+  - Title: "전설의 소문"
+    Caption: "깊은 호수"
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.49, g: 0.62, b: 0.79, a: 1}
+    Lines:
+    - "떠돌이 어부에게서 작은 마을의 이야기를 들었다."
+    - "그 마을의 호수에 엄청난 가치를 지닌 전설의 물고기가 산다고 했다."
+    - "많은 이가 놓친 그 물고기는 내 마지막 희망이었다."
+  - Title: "새로운 시작"
+    Caption: "마을"
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.95, g: 0.93, b: 0.72, a: 1}
+    Lines:
+    - "나는 마지막으로 남은 낚싯대를 챙겨 그 마을로 향했다."
+    - "나의 새로운 낚시 여행은 그렇게 시작되었다."
+  Epilogue:
+  - Title: "마지막 상환"
+    Caption: "남은 빚: 0G"
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.99, g: 0.91, b: 0.71, a: 1}
+    Lines:
+    - "모든 빚을 상환했습니다."
+  - Title: "다시 만나는 마을"
+    Caption: ""
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.98, g: 0.83, b: 0.67, a: 1}
+    Lines:
+    - "베테랑 낚시꾼|이제는 빚 때문에 낚시할 필요가 없겠군."
+    - "베테랑 낚시꾼|수고했네. 앞으로는 자네가 원하는 삶을 살아가게."
+    - "생선 상인|언제든 다시 찾아오세요. 좋은 물고기가 있다면 늘 환영이랍니다."
+  - Title: "끝이 아닌, 새로운 시작"
+    Caption: ""
+    Background: {fileID: 0}
+    Music: {fileID: 0}
+    Sound: {fileID: 0}
+    Tint: {r: 0.84, g: 0.81, b: 0.72, a: 1}
+    Lines:
+    - "빚을 갚기 위해 찾아왔던 작은 마을."
+    - "처음에는 오직 돈을 벌기 위해 낚싯대를 들었다."
+    - "하지만 이곳에서 만난 사람들과 함께 조금씩 나 자신을 되찾았다."
+    - "마침내 이 마을에 처음 왔을 때 남아 있던 빚을 모두 갚았다."
+    - "이제는 내가 좋아하는 낚시를 하며 살아갈 것이다."
+  DialogueAdvance: {fileID: 0}
+  QuestAccept: {fileID: 0}
+  ChapterCue: {fileID: 0}
+  LegendaryBite: {fileID: 0}
+  LegendarySuccess: {fileID: 8300000, guid: 15365a7d73f15054ab26c01672b2c2b8, type: 3}
+  AdvancedLakeCue: {fileID: 0}
+  RequireLatestRodForLegendary: 1
+  QuestDialogue:
+  - Id: rod
+    QuestId: main_01_new_rod
+    Completion: 0
+    Lines:
+    - "F로 낚싯대 상점을 열고 가격을 살펴보게. 모자라면 연못에서 더 잡아 팔면 된다네."
+    - "산 낚싯대는 바로 장착돼. I → 장비 탭에서 장착 확인과 교체도 가능하네."
+    - "새 낚싯대로 두 마리를 잡으면 손에 익을 걸세."
+  - Id: debt
+    QuestId: main_04_debt_start
+    Completion: 0
+    Lines:
+    - "빚은 한 번에 전부 갚을 필요는 없어요. 여유가 될 때 나눠서 갚으세요."
+    - "ESC 메뉴에서 남은 빚을 확인하고 500G를 상환해 보세요."
+  - Id: deep
+    QuestId: main_09_new_area
+    Completion: 0
+    Lines:
+    - "그동안 많은 걸 배웠군. 북쪽 길로 가면 마을 연못보다 깊은 호수가 있네."
+    - "연못에서 보지 못한 물고기들이 살지. 전설에 관한 이야기도 그곳에서 시작됐다네."
+  - Id: deep_adapt
+    QuestId: main_10_adapt
+    Completion: 0
+    Lines:
+    - "깊은 호수의 물고기들은 연못에서보다 움직이기 까다롭지."
+    - "거기서 다섯 마리를 낚으며 물고기마다 다른 움직임을 익혀보게."
+  - Id: rare
+    QuestId: main_11_rare
+    Completion: 1
+    Lines:
+    - "나도 젊었을 때는 전설의 물고기를 잡는 게 꿈이었네."
+    - "깊은 호수 너머에서 거대한 물고기를 본 적이 있지. 온 힘을 다했지만 결국 놓치고 말았네."
+    - "좋은 장비만으로는 부족해. 도감에 여러 물고기를 기록하다 보면 녀석을 읽을 눈도 생길 거야."
+  - Id: gear
+    QuestId: main_14_best_gear
+    Completion: 0
+    Lines:
+    - "처음 오셨을 때와는 정말 달라지셨네요. 요즘 가져오시는 물고기들은 처음 보는 것들이 많아요."
+    - "상급 호수에 가려면 강철 낚싯대부터 마련하세요. 전설에 도전할 때는 상점에서 가장 좋은 낚싯대를 장착해야 해요."
+  - Id: far
+    QuestId: main_15_challenge
+    Completion: 0
+    Lines:
+    - "이제 마지막 호수를 알려줄 때가 됐군. 광장 동쪽 길을 따라가게."
+    - "그 호수에서 나는 녀석을 마지막으로 보았네. 지금까지 만난 물고기와는 다를 걸세."
+  - Id: trace
+    QuestId: main_16_legend_trace
+    Completion: 0
+    Lines:
+    - "서두르지 말고 여덟 종류의 움직임을 더 익혀보게. 애써 쌓은 경험이 마지막 낚시에 도움이 될 걸세."
+  - Id: legend
+    QuestId: main_17_legend
+    Completion: 0
+    Lines:
+    - "더 이상 내가 가르쳐줄 건 없는 것 같군. 이제 자네가 직접 전설에 도전할 때일세."
+    - "내가 이루지 못한 꿈을 자네가 이루어주면 좋겠군. 마지막까지 포기하지 말게."
+  - Id: legend_report
+    QuestId: main_17_legend
+    Completion: 1
+    Lines:
+    - "이럴 수가… 정말 녀석을 잡았단 말인가?"
+    - "처음엔 낡은 낚싯대 하나뿐이었는데, 이제는 내가 자네에게 배워야겠군. 정말 잘했네."
+    - "이제 생선 상인에게 가보게. 자네가 처음 이 마을에 온 목적을 마무리할 시간이야."
+  - Id: final_debt
+    QuestId: main_18_final_debt
+    Completion: 0
+    Lines:
+    - "처음 오셨을 때 빚을 걱정하시던 모습이 아직도 선해요."
+    - "그동안 얼마나 열심히 낚시하셨는지 알아요. 이제 남은 빚을 정리해 봐요. 이미 갚았다면 제게 알려주세요."
+  - Id: final_report
+    QuestId: main_18_final_debt
+    Completion: 1
+    Lines:
+    - "장부를 확인했어요. 남은 빚은 0G입니다."
+    - "이제 낚싯대를 드는 이유는 빚이 아니라, 낚시가 좋아서였으면 좋겠어요."
+  VeteranGreeting:
+  - "허허, 처음 보는 얼굴이군. 무슨 일로 찾아왔나?"
+  - "나|전설의 물고기를 잡아 빚을 갚고 싶습니다."
+  - "전설의 물고기라… 나도 한때 녀석을 잡으려 수없이 도전했지."
+  - "지금의 낚싯대로는 어렵네. 옆 연못에서 물고기 세 마리를 잡아오게."
+  MerchantGreeting:
+  - "어서 오세요! 처음 보는 낚시꾼이네요."
+  - "나|베테랑 어르신이 소개해 주셨습니다. 빚을 갚을 돈을 모으고 있어요."
+  - "그러셨군요. 희귀한 물고기일수록 값을 높게 쳐드린답니다."
+  - "옆 가게 앞에서 F를 눌러 상점을 열고, 물고기 다섯 마리를 팔아보세요."
+  FirstCatchReport:
+  - "오호, 낡은 낚싯대로도 제법 하는군."
+  - "물고기를 잡는 것만으로 빚을 갚을 수는 없겠지."
+  - "광장에 있는 생선 상인에게 가져가게. 내가 소개했다고 하면 반갑게 맞아줄 걸세."
+  FirstSaleReport:
+  - "벌써 다섯 마리를 파셨네요! 조금씩 모으다 보면 빚도 갚을 수 있을 거예요."
+  - "하지만 같은 물고기만 잡아서는 오래 걸리겠죠."
+  - "광장 아래 낚싯대 상점에서 더 좋은 장비를 마련해 보세요."
+  VeteranIdle:
+  - "서두를 것 없네. 물가에 오래 앉아 있으면 작은 입질도 느껴지지."
+  - "도감에 물고기를 기록해 두면 처음 만난 놈의 움직임도 기억나지."
+  - "오늘은 물이 맑군. 연못 한 바퀴 돌아보는 것도 좋겠어."
+  MerchantIdle:
+  - "희귀한 물고기라면 좋은 값을 쳐드릴게요."
+  - "낚싯대를 바꿀 때는 가방의 장비 탭을 확인하세요."
+  - "멀리 다녀오셨나요? 따뜻한 곳에서 잠깐 쉬어 가세요."
+  VeteranAfter:
+  - "이젠 삶의 속도도 낚싯대 속도도 자네가 정하는 거야."
+  - "좋아서 낚시하는 사람의 찌는 오래 보고 있어도 지루하지 않지."
+  VeteranMiddle:
+  - "첫 연못의 물고기와 깊은 호수의 물고기는 저마다 저항하는 방식이 다르네."
+  - "자네는 벌써 내가 긴 세월에 걸쳐 배운 것을 알아가고 있군."
+  MerchantMiddle:
+  - "처음 오셨을 때와는 정말 달라지셨어요. 요즘 가져오시는 고기는 처음 보는 것들도 많아요."
+  - "이 정도 실력이면 더 깊은 호수도 괜찮겠어요. 무리하지 말고 다녀오세요."
+  MerchantAfter:
+  - "언제든 다시 찾아오세요! 당신의 다음 낚시 이야기도 듣고 싶어요."
+  - "이젠 잡은 물고기를 꼭 다 팔지 않아도 되겠네요. 마음에 드는 건 남겨 두세요."

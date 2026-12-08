@@ -306,8 +306,13 @@ public sealed class AchievementSystem : MonoBehaviour
         return false;
     }
 
+    private Func<bool> pauseNotices;
+
+    public void SetNoticeBlocker(Func<bool> blocked) => pauseNotices = blocked;
+
     private void Update()
     {
+        if (pauseNotices?.Invoke() == true) return;
         if (activeNotice == null && notices.Count > 0)
         {
             activeNotice = notices.Dequeue();
@@ -320,7 +325,7 @@ public sealed class AchievementSystem : MonoBehaviour
 
     private void OnGUI()
     {
-        if (activeNotice == null) return;
+        if (activeNotice == null || pauseNotices?.Invoke() == true) return;
         float scale = FishingUiTheme.GetUiScale();
         Matrix4x4 oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));

@@ -23,11 +23,11 @@ MonoBehaviour:
     RequiredFishingSpotId: 
     RequiredRodId: 
     RequiredFishRarity: 0
-    RequiredQuestId: 
-    NextQuestId: main_02_beginner
+    RequiredQuestId: main_03_first_profit
+    NextQuestId: main_04_debt_start
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_02_beginner
     Title: "초보 낚시꾼"
     Description: "첫 번째 호수에서 물고기 3마리 잡기"
@@ -37,11 +37,11 @@ MonoBehaviour:
     RequiredFishingSpotId: village_pond
     RequiredRodId: 
     RequiredFishRarity: 0
-    RequiredQuestId: main_01_new_rod
+    RequiredQuestId: 
     NextQuestId: main_03_first_profit
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_03_first_profit
     Title: "첫 번째 수익"
     Description: "물고기 5마리 판매하기"
@@ -52,10 +52,10 @@ MonoBehaviour:
     RequiredRodId: 
     RequiredFishRarity: 0
     RequiredQuestId: main_02_beginner
-    NextQuestId: main_04_debt_start
+    NextQuestId: main_01_new_rod
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_04_debt_start
     Title: "빚 갚기의 시작"
     Description: "빚을 500G 상환하기"
@@ -65,11 +65,11 @@ MonoBehaviour:
     RequiredFishingSpotId: 
     RequiredRodId: 
     RequiredFishRarity: 0
-    RequiredQuestId: main_03_first_profit
+    RequiredQuestId: main_01_new_rod
     NextQuestId: main_05_variety
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_05_variety
     Title: "다양한 물고기"
     Description: "서로 다른 종류의 물고기 3종 낚기"
@@ -82,8 +82,8 @@ MonoBehaviour:
     RequiredQuestId: main_04_debt_start
     NextQuestId: main_06_skill
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_06_skill
     Title: "낚시 실력 향상"
     Description: "물고기 10마리 잡기"
@@ -96,8 +96,8 @@ MonoBehaviour:
     RequiredQuestId: main_05_variety
     NextQuestId: main_07_regular
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_07_regular
     Title: "단골 손님"
     Description: "물고기 10마리 판매하기"
@@ -110,8 +110,8 @@ MonoBehaviour:
     RequiredQuestId: main_06_skill
     NextQuestId: main_08_better_gear
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_08_better_gear
     Title: "더 좋은 장비"
     Description: "두 번째 낚싯대 구매하기"
@@ -124,8 +124,8 @@ MonoBehaviour:
     RequiredQuestId: main_07_regular
     NextQuestId: main_09_new_area
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_09_new_area
     Title: "새로운 낚시터"
     Description: "두 번째 낚시터 방문하기"
@@ -138,8 +138,8 @@ MonoBehaviour:
     RequiredQuestId: main_08_better_gear
     NextQuestId: main_10_adapt
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_10_adapt
     Title: "새로운 환경에 적응하기"
     Description: "두 번째 낚시터에서 물고기 5마리 잡기"
@@ -152,8 +152,8 @@ MonoBehaviour:
     RequiredQuestId: main_09_new_area
     NextQuestId: main_11_rare
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_11_rare
     Title: "희귀한 물고기"
     Description: "희귀 등급 물고기 2마리 잡기"
@@ -166,8 +166,8 @@ MonoBehaviour:
     RequiredQuestId: main_10_adapt
     NextQuestId: main_12_debt_path
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_12_debt_path
     Title: "빚 상환의 길"
     Description: "빚을 추가로 2,000G 상환하기"
@@ -180,8 +180,8 @@ MonoBehaviour:
     RequiredQuestId: main_11_rare
     NextQuestId: main_13_skilled
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_13_skilled
     Title: "숙련된 낚시꾼"
     Description: "물고기 30마리 잡기"
@@ -194,8 +194,8 @@ MonoBehaviour:
     RequiredQuestId: main_12_debt_path
     NextQuestId: main_14_best_gear
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_14_best_gear
     Title: "최상급 장비"
     Description: "세 번째 낚싯대 구매하기"
@@ -208,8 +208,8 @@ MonoBehaviour:
     RequiredQuestId: main_13_skilled
     NextQuestId: main_15_challenge
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: main_15_challenge
     Title: "새로운 도전"
     Description: "세 번째 낚시터 방문하기"
@@ -222,8 +222,8 @@ MonoBehaviour:
     RequiredQuestId: main_14_best_gear
     NextQuestId: main_16_legend_trace
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_16_legend_trace
     Title: "전설의 흔적"
     Description: "서로 다른 종류의 물고기 8종 낚기"
@@ -236,22 +236,22 @@ MonoBehaviour:
     RequiredQuestId: main_15_challenge
     NextQuestId: main_17_legend
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_17_legend
     Title: "전설에 도전하다"
     Description: "전설의 물고기 낚기"
     Goal: 9
     TargetAmount: 1
     RewardGold: 2000
-    RequiredFishingSpotId: 
+    RequiredFishingSpotId: legend_lake
     RequiredRodId: 
     RequiredFishRarity: 4
     RequiredQuestId: main_16_legend_trace
     NextQuestId: main_18_final_debt
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: VeteranFisher
+    AutoAccept: 0
   - Id: main_18_final_debt
     Title: "마지막 빚 상환"
     Description: "남은 빚 전액 상환하기"
@@ -264,8 +264,8 @@ MonoBehaviour:
     RequiredQuestId: main_17_legend
     NextQuestId: 
     Type: 0
-    QuestGiverNpcId: 
-    AutoAccept: 1
+    QuestGiverNpcId: FishMerchant
+    AutoAccept: 0
   - Id: side_veteran_practice
     Title: "낚시 연습"
     Description: "물고기 5마리 잡기"

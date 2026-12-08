@@ -16,14 +16,14 @@ public sealed class EarlyGameQuestConfig : ScriptableObject
         Quests = new List<EarlyQuestDefinition>
         {
             Main("main_01_new_rod", "새 낚싯대 사용", "업그레이드 낚시대로 물고기 2마리 잡기",
-                EarlyQuestGoal.CatchWithUpgradedRod, 2, 400, next: "main_02_beginner"),
+                EarlyQuestGoal.CatchWithUpgradedRod, 2, 400, requiredQuest: "main_03_first_profit", next: "main_04_debt_start"),
             Main("main_02_beginner", "초보 낚시꾼", "첫 번째 호수에서 물고기 3마리 잡기",
                 EarlyQuestGoal.CatchAtSpot, 3, 200, spot: EarlyGameQuestSystem.FirstLakeId,
-                requiredQuest: "main_01_new_rod", next: "main_03_first_profit"),
+                next: "main_03_first_profit"),
             Main("main_03_first_profit", "첫 번째 수익", "물고기 5마리 판매하기",
-                EarlyQuestGoal.SellFish, 5, 300, requiredQuest: "main_02_beginner", next: "main_04_debt_start"),
+                EarlyQuestGoal.SellFish, 5, 300, requiredQuest: "main_02_beginner", next: "main_01_new_rod"),
             Main("main_04_debt_start", "빚 갚기의 시작", "빚을 500G 상환하기",
-                EarlyQuestGoal.RepayDebt, 500, 100, requiredQuest: "main_03_first_profit", next: "main_05_variety"),
+                EarlyQuestGoal.RepayDebt, 500, 100, requiredQuest: "main_01_new_rod", next: "main_05_variety"),
             Main("main_05_variety", "다양한 물고기", "서로 다른 종류의 물고기 3종 낚기",
                 EarlyQuestGoal.CatchUniqueFish, 3, 300, requiredQuest: "main_04_debt_start", next: "main_06_skill"),
             Main("main_06_skill", "낚시 실력 향상", "물고기 10마리 잡기",
@@ -55,7 +55,7 @@ public sealed class EarlyGameQuestConfig : ScriptableObject
             Main("main_16_legend_trace", "전설의 흔적", "서로 다른 종류의 물고기 8종 낚기",
                 EarlyQuestGoal.CatchUniqueFish, 8, 1000, requiredQuest: "main_15_challenge", next: "main_17_legend"),
             Main("main_17_legend", "전설에 도전하다", "전설의 물고기 낚기",
-                EarlyQuestGoal.CatchRarity, 1, 2000, rarity: FishRarity.Legendary,
+                EarlyQuestGoal.CatchRarity, 1, 2000, spot: EarlyGameQuestSystem.ThirdLakeId, rarity: FishRarity.Legendary,
                 requiredQuest: "main_16_legend_trace", next: "main_18_final_debt"),
             Main("main_18_final_debt", "마지막 빚 상환", "남은 빚 전액 상환하기",
                 EarlyQuestGoal.RepayAllDebt, 1, 0, requiredQuest: "main_17_legend"),
@@ -84,7 +84,9 @@ public sealed class EarlyGameQuestConfig : ScriptableObject
         int target, int reward, string spot = "", string rod = "", FishRarity rarity = FishRarity.Common,
         string requiredQuest = "", string next = "")
         => new(id, title, description, goal, target, reward, QuestType.Main, spot, rod, rarity,
-            requiredQuest, next, "", true);
+            requiredQuest, next, goal is EarlyQuestGoal.SellFish or EarlyQuestGoal.PurchaseRod or
+                EarlyQuestGoal.RepayDebt or EarlyQuestGoal.RepayAllDebt ? EarlyGameQuestSystem.MerchantNpcId :
+                EarlyGameQuestSystem.VeteranNpcId, false);
 
     private static EarlyQuestDefinition Side(string id, string title, string description, EarlyQuestGoal goal,
         int target, int reward, string npcId, FishRarity rarity = FishRarity.Common)

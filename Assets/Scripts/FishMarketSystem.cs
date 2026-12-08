@@ -11,7 +11,6 @@ public sealed class FishMarketSystem : MonoBehaviour
     private PlayerWallet wallet;
     private FishInventory inventory;
     private List<FishDefinition> catalog;
-    private System.Func<bool> inputBlocked;
     private Vector2 scrollPosition;
     private bool isOpen;
     private bool isPlayerInRange;
@@ -19,7 +18,6 @@ public sealed class FishMarketSystem : MonoBehaviour
     private float logicalScreenWidth;
     private float logicalScreenHeight;
     private FishingAudioDirector audioDirector;
-    private float promptVisibility;
     private float windowReveal;
     private bool windowClosing;
 
@@ -43,7 +41,6 @@ public sealed class FishMarketSystem : MonoBehaviour
         RefreshRange();
     }
 
-    public void SetInputBlocker(System.Func<bool> blocker) => inputBlocked = blocker;
     public void SetAudio(FishingAudioDirector audio) => audioDirector = audio;
 
     private void Update()
@@ -59,16 +56,13 @@ public sealed class FishMarketSystem : MonoBehaviour
                 statusMessage = "판매할 물고기를 선택해 주세요.";
             }
         }
-        promptVisibility = Mathf.MoveTowards(promptVisibility, isPlayerInRange && !isOpen ? 1f : 0f,
-            Time.unscaledDeltaTime * 6f);
-        if (!isOpen && inputBlocked != null && inputBlocked()) return;
-        if (isOpen)
-        {
-            if (!windowClosing && Input.GetKeyDown(KeyCode.Escape)) CloseShop();
-            return;
-        }
+        if (isOpen && !windowClosing && Input.GetKeyDown(KeyCode.Escape)) CloseShop();
+    }
 
-        if (isPlayerInRange && Input.GetKeyDown(KeyCode.F)) OpenShop();
+    public float GetInteractionDistance(Vector2 position)
+    {
+        float distance = marketTarget != null ? Vector2.Distance(position, marketTarget.position) : float.PositiveInfinity;
+        return distance <= interactionRange ? distance : float.PositiveInfinity;
     }
 
     private void RefreshRange()
@@ -79,6 +73,7 @@ public sealed class FishMarketSystem : MonoBehaviour
 
     public bool OpenShop()
     {
+        RefreshRange();
         if (isOpen || !isPlayerInRange) return false;
         isOpen = true;
         windowClosing = false;
@@ -90,8 +85,15 @@ public sealed class FishMarketSystem : MonoBehaviour
         return true;
     }
 
-    public void CloseShop()
+    public void CloseShop(bool immediate = false)
     {
+        if (immediate)
+        {
+            isOpen = false;
+            windowClosing = false;
+            windowReveal = 0f;
+            return;
+        }
         if (!isOpen || windowClosing) return;
         audioDirector?.PlayMenuClose();
         windowClosing = true;
@@ -179,21 +181,13 @@ public sealed class FishMarketSystem : MonoBehaviour
 
     private void OnGUI()
     {
-        if (player == null || marketTarget == null) return;
+        if (!isOpen || player == null || marketTarget == null) return;
         float uiScale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         logicalScreenWidth = Screen.width / uiScale;
         logicalScreenHeight = Screen.height / uiScale;
         FishingUiTheme.Ensure();
-
-        if (!isOpen)
-        {
-            bool blocked = inputBlocked != null && inputBlocked();
-            if (promptVisibility > 0f && !blocked) DrawInteractionPrompt();
-            GUI.matrix = previousMatrix;
-            return;
-        }
 
         Color previousColor = GUI.color;
         bool previousEnabled = GUI.enabled;
@@ -205,77 +199,62 @@ public sealed class FishMarketSystem : MonoBehaviour
         GUI.matrix = previousMatrix;
     }
 
-    private void DrawInteractionPrompt()
-    {
-        Color old = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, promptVisibility);
-        var prompt = new Rect(logicalScreenWidth * .5f - 158f, logicalScreenHeight - 104f, 316f, 56f);
-        FishingUiTheme.DrawInteractionPrompt(prompt, "F", "물고기 판매");
-        GUI.color = old;
-    }
-
     private void DrawMarketWindow()
     {
-        FishingUiTheme.DrawDim(new Rect(0f, 0f, logicalScreenWidth, logicalScreenHeight));
-
-        float width = Mathf.Min(900f, logicalScreenWidth - 30f);
-        float height = Mathf.Min(650f, logicalScreenHeight - 30f);
-        var panel = new Rect((logicalScreenWidth - width) * .5f, (logicalScreenHeight - height) * .5f, width, height);
-        FishingUiTheme.DrawPanel(panel);
-
-        FishingUiTheme.DrawTitlePlate(new Rect(panel.x + 230f, panel.y - 14f, panel.width - 460f, 56f), "물고기 판매소");
-        if (FishingUiTheme.StyledButton(new Rect(panel.xMax - 57f, panel.y + 15f, 40f, 36f), "×", danger: true))
-        {
-            audioDirector?.PlayUiClick();
-            CloseShop();
-        }
-        FishingUiTheme.DrawMoneyChip(new Rect(panel.x + 24f, panel.y + 59f, 200f, 40f), wallet != null ? wallet.Balance : 0);
-        GUI.Label(new Rect(panel.x + 240f, panel.y + 61f, panel.width - 264f, 36f),
-            "잡은 물고기를 골드로 바꿔 장비를 마련하세요", FishingUiTheme.Small);
-
-        var viewRect = new Rect(panel.x + 20f, panel.y + 108f, panel.width - 40f, panel.height - 221f);
         int visibleCount = 0;
         if (catalog != null)
             foreach (FishDefinition fish in catalog)
                 if (fish != null && inventory != null && inventory.GetCount(fish.Id) > 0) visibleCount++;
 
-        float contentHeight = Mathf.Max(viewRect.height - 4f, visibleCount * 112f);
-        scrollPosition = GUI.BeginScrollView(viewRect, scrollPosition, new Rect(0f, 0f, viewRect.width - 18f, contentHeight));
-        int rowIndex = 0;
-        if (catalog != null)
+        Rect panel = FishingShopPanelTheme.Window(logicalScreenWidth, logicalScreenHeight, 745,
+            visibleCount == 0 ? 330 : Mathf.Clamp(242 + visibleCount * 96, 340, 535));
+        if (FishingShopPanelTheme.Header(panel, "물고기 판매소", "가방에 담긴 물고기를 판매할 수 있어요.", wallet?.Balance ?? 0))
         {
+            audioDirector?.PlayUiClick();
+            CloseShop();
+        }
+
+        Rect list = FishingShopPanelTheme.List(panel, 113);
+        if (visibleCount == 0)
+        {
+            FishingShopPanelTheme.Center(list, "가방에 판매할 물고기가 없습니다.");
+        }
+        else
+        {
+            const float rowPitch = 94f;
+            float height = Mathf.Max(list.height - 3, visibleCount * rowPitch);
+            scrollPosition = GUI.BeginScrollView(list, scrollPosition, new Rect(0, 0, list.width - 18, height),
+                GUIStyle.none, GUI.skin.verticalScrollbar);
+            int row = 0;
             foreach (FishDefinition fish in catalog)
             {
-                if (fish == null) continue;
-                int count = inventory != null ? inventory.GetCount(fish.Id) : 0;
+                int count = fish == null ? 0 : inventory.GetCount(fish.Id);
                 if (count <= 0) continue;
-                DrawFishRow(fish, count, new Rect(2f, rowIndex * 112f, viewRect.width - 24f, 100f));
-                rowIndex++;
+                DrawFishRow(fish, count, new Rect(0, row++ * rowPitch, list.width - (height > list.height ? 21 : 2), 85));
             }
+            GUI.EndScrollView();
         }
-        if (rowIndex == 0) GUI.Label(new Rect(0f, 50f, viewRect.width - 20f, 40f), "판매할 물고기가 없습니다.", FishingUiTheme.BodyCentered);
-        GUI.EndScrollView();
 
         int total = CalculateTotalSaleValue();
-        GUI.Label(new Rect(panel.x + 24f, panel.yMax - 102f, panel.width - 210f, 32f), $"전체 판매 금액  {total:N0} G", FishingUiTheme.Heading);
-        if (FishingUiTheme.StyledButton(new Rect(panel.xMax - 170f, panel.yMax - 106f, 145f, 40f), "모두 팔기", primary: true, enabled: total > 0)) SellAllFish();
-        FishingUiTheme.ColoredLabel(new Rect(panel.x + 22f, panel.yMax - 64f, panel.width - 44f, 26f),
-            statusMessage, FishingUiTheme.BodyCentered, FishingUiTheme.Gold);
-        GUI.Label(new Rect(panel.x + 22f, panel.yMax - 34f, panel.width - 44f, 22f), "ESC 또는 오른쪽 위 × 버튼으로 닫기", FishingUiTheme.SmallCentered);
+        FishingShopPanelTheme.Price(new Rect(panel.x + 23, panel.yMax - 98, panel.width - 175, 36), $"전체 판매 금액  {total:N0} G");
+        if (FishingShopPanelTheme.Button(new Rect(panel.xMax - 138, panel.yMax - 98, 115, 36), "모두 팔기", primary: true, enabled: total > 0))
+            SellAllFish();
+        string message = statusMessage == "판매할 물고기가 없습니다." ? "" : statusMessage;
+        FishingShopPanelTheme.Footer(panel, message, 46);
     }
 
     private void DrawFishRow(FishDefinition fish, int count, Rect row)
     {
         if (fish == null) return;
-        FishingUiTheme.DrawSlot(row, fish.RarityColor);
-        FishingUiTheme.DrawTextureOrSwatch(new Rect(row.x + 12f, row.y + 12f, 76f, 76f), fish.Icon, fish.RarityColor);
-        GUI.Label(new Rect(row.x + 102f, row.y + 8f, 230f, 27f), fish.DisplayName, FishingUiTheme.Heading);
-        FishingUiTheme.DrawBadge(new Rect(row.x + 102f, row.y + 36f, 118f, 25f), fish.RarityName, fish.RarityColor);
-        GUI.Label(new Rect(row.x + 102f, row.y + 62f, 180f, 24f), $"보유  {count}마리", FishingUiTheme.Small);
-        GUI.Label(new Rect(row.x + 315f, row.y + 17f, 190f, 24f), $"개당  {fish.SalePrice:N0} G", FishingUiTheme.Body);
-        FishingUiTheme.ColoredLabel(new Rect(row.x + 315f, row.y + 52f, 190f, 24f),
-            $"총액  {SafeSaleValue(count, fish.SalePrice):N0} G", FishingUiTheme.Heading, FishingUiTheme.Gold);
-        if (FishingUiTheme.StyledButton(new Rect(row.xMax - 112f, row.y + 30f, 94f, 42f), "판매", primary: true)) SellFish(fish.Id);
+        FishingShopPanelTheme.Row(row, fish.RarityColor);
+        FishingShopPanelTheme.Icon(new Rect(row.x + 12, row.y + 10, 64, 64), fish.Icon, fish.RarityColor);
+        FishingShopPanelTheme.Name(new Rect(row.x + 88, row.y + 8, row.width - 212, 27), fish.DisplayName);
+        FishingShopPanelTheme.Tag(new Rect(row.x + 89, row.y + 45, 76, 22), fish.RarityName, fish.RarityColor);
+        FishingShopPanelTheme.Details(new Rect(row.x + 176, row.y + 43, row.width - 290, 25),
+            $"보유 {count}마리  ·  개당 {fish.SalePrice:N0} G");
+        FishingShopPanelTheme.Price(new Rect(row.xMax - 110, row.y + 6, 101, 25), $"{SafeSaleValue(count, fish.SalePrice):N0} G");
+        if (FishingShopPanelTheme.Button(new Rect(row.xMax - 110, row.y + 39, 96, 34), "판매", primary: true))
+            SellFish(fish.Id);
     }
 
     private static int SafeSaleValue(int count, int price)

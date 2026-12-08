@@ -12,15 +12,26 @@ public sealed class CameraFollow2D : MonoBehaviour
         worldSize = size;
     }
 
+    public void SnapToTarget()
+    {
+        if (Target != null) transform.position = ClampedCameraPosition(Target.position);
+    }
+
     private void LateUpdate()
     {
         if (Target == null) return;
+        Vector3 desired = ClampedCameraPosition(Target.position);
+        transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSpeed * Time.deltaTime));
+    }
+
+    private Vector3 ClampedCameraPosition(Vector3 target)
+    {
         Camera cameraComponent = GetComponent<Camera>();
         float halfHeight = cameraComponent != null ? cameraComponent.orthographicSize : 5.2f;
         float halfWidth = cameraComponent != null ? halfHeight * cameraComponent.aspect : 9.25f;
-        float x = Mathf.Clamp(Target.position.x, -worldSize.x * .5f + halfWidth, worldSize.x * .5f - halfWidth);
-        float y = Mathf.Clamp(Target.position.y, -worldSize.y * .5f + halfHeight, worldSize.y * .5f - halfHeight);
-        Vector3 desired = new(x, y, -10f);
-        transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSpeed * Time.deltaTime));
+        float xLimit = Mathf.Max(0, worldSize.x * .5f - halfWidth);
+        float yLimit = Mathf.Max(0, worldSize.y * .5f - halfHeight);
+        return new Vector3(Mathf.Clamp(target.x, -xLimit, xLimit), Mathf.Clamp(target.y, -yLimit, yLimit), -10f);
     }
+
 }

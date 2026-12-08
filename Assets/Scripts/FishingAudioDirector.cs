@@ -72,6 +72,7 @@ public sealed class FishingAudioDirector : MonoBehaviour
     private Coroutine catchSequence;
     private Coroutine questSequence;
     private bool reelRequested;
+    private float reelEnvelope;
     private float footstepTimer;
     private int lastFootstepIndex = -1;
 
@@ -114,6 +115,23 @@ public sealed class FishingAudioDirector : MonoBehaviour
             reelSource.pitch = 1f;
             reelSource.volume = 0f;
         }
+        FishingBackgroundMusic.SfxVolumeChanged += ApplySfxVolume;
+        ApplySfxVolume(FishingBackgroundMusic.SfxVolume);
+    }
+
+    private void ApplySfxVolume(float volume)
+    {
+        SetSourceGain(source, volume);
+        SetSourceGain(uiSource, volume);
+        SetSourceGain(footstepSource, volume);
+        SetSourceGain(reelSource, reelEnvelope * volume);
+    }
+
+    private static void SetSourceGain(AudioSource output, float gain)
+    {
+        if (output == null) return;
+        output.volume = Mathf.Clamp01(gain);
+        output.mute = gain <= 0f;
     }
 
     private void Update()
@@ -123,10 +141,10 @@ public sealed class FishingAudioDirector : MonoBehaviour
 
         float targetVolume = reelRequested && CanPlay ? Mathf.Clamp01(settings.ReelVolume) : 0f;
         float fadeDuration = Mathf.Max(.01f, settings.ReelFadeDuration);
-        reelSource.volume = Mathf.MoveTowards(reelSource.volume, targetVolume,
-            Time.unscaledDeltaTime / fadeDuration);
+        reelEnvelope = Mathf.MoveTowards(reelEnvelope, targetVolume, Time.unscaledDeltaTime / fadeDuration);
+        SetSourceGain(reelSource, reelEnvelope * FishingBackgroundMusic.SfxVolume);
 
-        if (!reelRequested && reelSource.isPlaying && reelSource.volume <= .001f)
+        if (!reelRequested && reelSource.isPlaying && reelEnvelope <= .001f)
         {
             reelSource.Stop();
             reelSource.time = 0f;
@@ -169,6 +187,8 @@ public sealed class FishingAudioDirector : MonoBehaviour
 
     // Reeling uses one continuously looping source instead of replaying short one-shots,
     // so the whole minigame has one continuous tension sound.
+    public void PlayStoryCue(AudioClip clip) => PlayPrimary(clip, settings?.RewardVolume ?? .7f);
+
     public void PlayCast() => PlayPrimary(settings?.FishingCast, settings?.ActionVolume ?? 0f);
     public void PlaySplash() => PlayPrimary(settings?.WaterSplash, (settings?.ActionVolume ?? 0f) * .9f);
     public void PlayBite() => PlayPrimary(settings?.FishBite, settings?.BiteVolume ?? 0f);
@@ -179,7 +199,8 @@ public sealed class FishingAudioDirector : MonoBehaviour
         reelRequested = active;
         if (!active || reelSource.isPlaying) return;
 
-        reelSource.volume = 0f;
+        reelEnvelope = 0f;
+        SetSourceGain(reelSource, 0f);
         reelSource.pitch = 1f;
         reelSource.Play();
     }
@@ -189,7 +210,8 @@ public sealed class FishingAudioDirector : MonoBehaviour
         reelRequested = false;
         if (!immediate || reelSource == null) return;
         reelSource.Stop();
-        reelSource.volume = 0f;
+        reelEnvelope = 0f;
+        SetSourceGain(reelSource, 0f);
         reelSource.time = 0f;
     }
 
@@ -213,7 +235,17 @@ public sealed class FishingAudioDirector : MonoBehaviour
         questSequence = StartCoroutine(DelayedQuest(resolvedDelay));
     }
 
-    public void PlayUiClick() => PlayUi(settings?.UiClick, settings?.UiVolume ?? 0f);
+    public void PlayUiClick() => PlayConfiguredUiClick(uiSource, settings);
+
+    public static void PlayConfiguredUiClick(AudioSource channel, FishingAudioSettings configured)
+    {
+        if (channel == null || configured?.SoundEffectsEnabled != true || configured.UiClick == null) return;
+        SetSourceGain(channel, FishingBackgroundMusic.SfxVolume);
+        if (channel.mute) return;
+        channel.Stop();
+        channel.pitch = 1f;
+        channel.PlayOneShot(configured.UiClick, Mathf.Clamp01(configured.UiVolume));
+    }
     public void PlayMenuOpen() => PlayUi(settings?.MenuOpen, settings?.MenuVolume ?? 0f);
     public void PlayMenuClose() => PlayUi(settings?.MenuClose, settings?.MenuVolume ?? 0f);
 
@@ -291,6 +323,7 @@ public sealed class FishingAudioDirector : MonoBehaviour
 
     private void OnDestroy()
     {
+        FishingBackgroundMusic.SfxVolumeChanged -= ApplySfxVolume;
         StopReel(true);
         if (footstepSource != null) footstepSource.Stop();
     }

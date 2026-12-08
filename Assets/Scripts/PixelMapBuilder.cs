@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 /// <summary>Builds the shared overworld and all enabled fishing areas from map data.</summary>
 [ExecuteAlways]
 public sealed class PixelMapBuilder : MonoBehaviour
 {
     private const string ConfigResourcePath = "Data/FishingMapConfig";
-    private const int CurrentGeneratedLayoutVersion = 3;
+    private const int CurrentGeneratedLayoutVersion = 9;
 
     [SerializeField] private FishingMapConfig mapConfig;
     [SerializeField] private Color groundColor = new(.35f, .60f, .24f);
@@ -15,11 +16,16 @@ public sealed class PixelMapBuilder : MonoBehaviour
     [SerializeField] private Color deepWaterColor = new(.08f, .31f, .61f);
     [SerializeField, HideInInspector] private int generatedLayoutVersion;
 
+    private const string TileResourcePath = "Data/MapTiles";
     private readonly List<FishingSpotDefinition> runtimeSpots = new();
+    private readonly HashSet<Vector3Int> roadCells = new();
+    private readonly List<Rect> waterRows = new();
     private FishingAreaProgress areaProgress;
 
     public Vector2 PlayerStart => Config.PlayerStart;
     public Vector2 MapSize => Config.MapSize;
+    public Vector2 VeteranPosition => Config.VeteranPosition;
+    public Vector2 MerchantPosition => Config.MerchantPosition;
     public IReadOnlyList<FishingSpotDefinition> FishingSpots => runtimeSpots;
     public Transform FishingShop { get; private set; }
     public Transform FishMarket { get; private set; }
@@ -56,8 +62,10 @@ public sealed class PixelMapBuilder : MonoBehaviour
         Transform decorationRoot = CreateRoot("03 Trees and Grass");
         Transform gameplayRoot = CreateRoot("04 Gameplay Objects");
 
-        CreateGroundAndPaths(groundRoot);
+        roadCells.Clear();
+        waterRows.Clear();
         for (int i = 0; i < runtimeSpots.Count; i++) CreateFishingArea(waterRoot, gameplayRoot, runtimeSpots[i], i);
+        CreateGroundAndPaths(groundRoot);
         CreateDecorations(decorationRoot);
         CreateShops(gameplayRoot);
         CreateMapBounds(gameplayRoot);
@@ -92,6 +100,15 @@ public sealed class PixelMapBuilder : MonoBehaviour
                 return descendants[i];
         }
         return null;
+    }
+
+    public bool IsWalkable(Vector2 position, Transform ignore = null)
+    {
+        if (Mathf.Abs(position.x) >= MapSize.x * .5f - .2f || Mathf.Abs(position.y) >= MapSize.y * .5f - .2f)
+            return false;
+        foreach (Collider2D collider in Physics2D.OverlapCircleAll(position, .18f))
+            if (!collider.isTrigger && collider.transform != ignore) return false;
+        return true;
     }
 
     public FishingSpotDefinition GetNearestFishingSpot(Vector2 playerPosition)
@@ -157,56 +174,147 @@ public sealed class PixelMapBuilder : MonoBehaviour
 
     private void CreateGroundAndPaths(Transform parent)
     {
-        CreateTiledRect(parent, "Grass Ground", Vector2.zero, Config.MapSize, Config.GroundTile, groundColor, -10);
+        Grid grid = CreateGrid(parent, "Land Grid", Vector2.zero);
+        Tilemap grass = CreateTilemap(grid, "Grass", -10);
+        Tilemap road = CreateTilemap(grid, "Dirt Roads and Plaza", -8);
+        grass.color = new Color(.84f, .91f, .83f);
+        road.color = new Color(.95f, .94f, .89f);
+        int left = Mathf.RoundToInt(-MapSize.x * .5f);
+        int bottom = Mathf.RoundToInt(-MapSize.y * .5f);
+        int columns = Mathf.RoundToInt(MapSize.x);
+        int rows = Mathf.RoundToInt(MapSize.y);
 
-        if (Config.GroundVariationTile != null)
-        {
-            CreateTiledRect(parent, "Grass Variation North West", new Vector2(-28f, 11.5f), new Vector2(22f, 10f), Config.GroundVariationTile, Color.white, -9);
-            CreateTiledRect(parent, "Grass Variation Village", new Vector2(-8f, -14.5f), new Vector2(18f, 7f), Config.GroundVariationTile, Color.white, -9);
-            CreateTiledRect(parent, "Grass Variation East", new Vector2(30f, 13.5f), new Vector2(23f, 8f), Config.GroundVariationTile, Color.white, -9);
-        }
+        var ground = new TileBase[columns * rows];
+        Tile grassTile = GetTile("Grass", Config.GroundTile, groundColor);
+        for (int i = 0; i < ground.Length; i++) ground[i] = grassTile;
+        grass.SetTilesBlock(new BoundsInt(left, bottom, 0, columns, rows, 1), ground);
 
-        CreatePathSegment(parent, "Village Entrance", new Vector2(-35f, -9f), new Vector2(14f, 2.4f));
-        CreatePathSegment(parent, "Entrance Turn", new Vector2(-29f, -5.8f), new Vector2(2.4f, 8.8f));
-        CreatePathSegment(parent, "Village Main Lane", new Vector2(-19.5f, -2.6f), new Vector2(21.5f, 2.4f));
-        CreatePathSegment(parent, "Beginner Pond Approach", new Vector2(-18.8f, -8f), new Vector2(2.4f, 8.5f));
-        CreatePathSegment(parent, "Shop Row Connector", new Vector2(-10f, -6.2f), new Vector2(2.4f, 8.5f));
+        LayRoute(new(-31, -8), new(-16, -8), new(-16, -5), new(-11, -5));
+        LayRoute(new(-11, -5), new(-11, -8));
+        LayRoute(new(-11, -5), new(-11, -3), new(6, -3));
+        LayRoute(new(-8, -3), new(-8, -1));
+        LayRoute(new(-11, -3), new(-11, 3), new(-8, 3));
+        LayRoute(new(6, -3), new(6, 5), new(8, 5));
+        LayRoute(new(6, -3), new(25, -3), new(25, 12), new(3, 12), new(3, 3), new(-8, 3));
 
-        CreatePathSegment(parent, "Upper Lake Route Link", new Vector2(-6.5f, -2.6f), new Vector2(6.8f, 2.4f));
-        CreatePathSegment(parent, "Upper Lake Route West", new Vector2(-4.2f, 3.8f), new Vector2(2.4f, 14.8f));
-        CreatePathSegment(parent, "Upper Lake Route North", new Vector2(2.8f, 10f), new Vector2(15.8f, 2.4f));
-        CreatePathSegment(parent, "Legend Route North", new Vector2(14f, 10f), new Vector2(8.5f, 2.4f));
-        CreatePathSegment(parent, "Legend Route Turn", new Vector2(17.4f, 5f), new Vector2(2.4f, 12.4f));
-        CreatePathSegment(parent, "Legend Lake Approach", new Vector2(19.7f, 0f), new Vector2(5.4f, 2.4f));
-
-        CreateTiledRect(parent, "Market Square", Config.FishMarketPosition, new Vector2(4.6f, 3.2f), Config.PathTile,
-            new Color(.78f, .68f, .48f), -7);
-        CreateTiledRect(parent, "Rod Shop Apron", Config.FishingShopPosition, new Vector2(4.6f, 3f), Config.PathTile,
-            new Color(.78f, .68f, .48f), -7);
+        // A single rectangular frontage joins both shop doors and the village road.
+        AddRoadRectangle(-6, -3, 3, 0);
+        roadCells.RemoveWhere(cell => cell.x < left || cell.x >= left + columns || cell.y < bottom ||
+            cell.y >= bottom + rows || IsWater(new Vector2(cell.x + .5f, cell.y + .5f), 0f));
+        Tile dirt = GetTile("Dirt", Config.PathTile, pathColor);
+        foreach (Vector3Int cell in roadCells) road.SetTile(cell, dirt);
     }
 
-    private void CreatePathSegment(Transform parent, string name, Vector2 position, Vector2 size)
+    private void LayRoute(params Vector2Int[] corners)
     {
-        CreateTiledRect(parent, name, position, size, Config.PathTile, pathColor, -8);
+        for (int i = 1; i < corners.Length; i++)
+        {
+            Vector2Int from = corners[i - 1];
+            Vector2Int to = corners[i];
+            if (from.x != to.x && from.y != to.y)
+                throw new System.InvalidOperationException("Village routes must follow a single grid axis.");
+            // Two cells wide; one common corner cell pair prevents pinholes at turns.
+            AddRoadRectangle(Mathf.Min(from.x, to.x) - 1, Mathf.Min(from.y, to.y) - 1,
+                Mathf.Max(from.x, to.x) + 1, Mathf.Max(from.y, to.y) + 1);
+        }
+    }
+
+    private void AddRoadRectangle(int left, int bottom, int right, int top)
+    {
+        for (int y = bottom; y < top; y++)
+            for (int x = left; x < right; x++)
+                roadCells.Add(new Vector3Int(x, y, 0));
+    }
+
+    private static Grid CreateGrid(Transform parent, string label, Vector2 origin)
+    {
+        var grid = new GameObject(label).AddComponent<Grid>();
+        grid.transform.SetParent(parent, false);
+        grid.transform.localPosition = origin;
+        grid.cellSize = Vector3.one;
+        grid.cellGap = Vector3.zero;
+        return grid;
+    }
+
+    private static Tilemap CreateTilemap(Grid grid, string label, int order)
+    {
+        var map = new GameObject(label).AddComponent<Tilemap>();
+        map.transform.SetParent(grid.transform, false);
+        map.tileAnchor = new Vector3(.5f, .5f, 0f);
+        var renderer = map.gameObject.AddComponent<TilemapRenderer>();
+        renderer.sortingOrder = order;
+        return map;
+    }
+
+    private static Tile GetTile(string label, Texture2D texture, Color fallback)
+    {
+        Tile saved = Resources.Load<Tile>(TileResourcePath + "/" + label);
+        if (saved != null) return saved;
+        return CreateMapTile(label, texture, fallback);
+    }
+
+    private static Tile CreateMapTile(string label, Texture2D texture, Color fallback)
+    {
+        var tile = ScriptableObject.CreateInstance<Tile>();
+        tile.name = label;
+        tile.colliderType = Tile.ColliderType.None;
+        tile.color = texture != null ? Color.white : fallback;
+        tile.sprite = texture == null ? CreateSolidSprite() : Sprite.Create(texture,
+            new Rect(0, 0, texture.width, texture.height), new Vector2(.5f, .5f), 32f, 0, SpriteMeshType.FullRect);
+        tile.sprite.name = label + " Sprite";
+        return tile;
+    }
+
+#if UNITY_EDITOR
+    public static void PrepareMapTiles()
+    {
+        FishingMapConfig config = Resources.Load<FishingMapConfig>(ConfigResourcePath);
+        const string folder = "Assets/Resources/" + TileResourcePath;
+        if (!UnityEditor.AssetDatabase.IsValidFolder(folder))
+            UnityEditor.AssetDatabase.CreateFolder("Assets/Resources/Data", "MapTiles");
+
+        void Persist(string label, Texture2D texture, Color fallback)
+        {
+            if (texture == null) return;
+            string texturePath = UnityEditor.AssetDatabase.GetAssetPath(texture);
+            if (UnityEditor.AssetImporter.GetAtPath(texturePath) is UnityEditor.TextureImporter importer &&
+                (importer.filterMode != FilterMode.Point || importer.textureCompression != UnityEditor.TextureImporterCompression.Uncompressed))
+            {
+                importer.filterMode = FilterMode.Point;
+                importer.textureCompression = UnityEditor.TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+                texture = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            }
+            string path = folder + "/" + label + ".asset";
+            if (UnityEditor.AssetDatabase.LoadAssetAtPath<Tile>(path) != null) return;
+            Tile tile = CreateMapTile(label, texture, fallback);
+            UnityEditor.AssetDatabase.CreateAsset(tile, path);
+            UnityEditor.AssetDatabase.AddObjectToAsset(tile.sprite, tile);
+            UnityEditor.EditorUtility.SetDirty(tile);
+        }
+
+        Persist("Grass", config.GroundTile, Color.white);
+        Persist("Dirt", config.PathTile, Color.white);
+        for (int row = 0; row < 3; row++)
+            for (int col = 0; col < 3; col++)
+                Persist(WaterTileName(col, row), config.WaterTiles.GetTile(col, row, 3, 3), Color.white);
+        UnityEditor.AssetDatabase.SaveAssets();
+    }
+#endif
+
+    private static string WaterTileName(int col, int row) => $"Water_{col}_{row}";
+
+    private bool IsWater(Vector2 point, float margin)
+    {
+        foreach (Rect row in waterRows)
+            if (point.x >= row.xMin - margin && point.x <= row.xMax + margin &&
+                point.y >= row.yMin - margin && point.y <= row.yMax + margin) return true;
+        return false;
     }
 
     private void CreateFishingArea(Transform waterParent, Transform gameplayParent, FishingSpotDefinition spot, int index)
     {
-        bool irregularLake = spot.Id == "legend_lake" && CreateIrregularWaterTileGrid(waterParent, spot, -6);
-        if (!irregularLake)
-        {
-            CreateRect(waterParent, spot.DisplayName + " Shore", spot.WaterCenter,
-                spot.WaterSize + new Vector2(.55f, .55f), new Color(.78f, .72f, .45f), -7, false);
-            if (!CreateWaterTileGrid(waterParent, spot.DisplayName, spot.WaterCenter, spot.WaterSize, -6))
-            {
-                Color color = index == 2 ? deepWaterColor : waterColor;
-                CreateRect(waterParent, spot.DisplayName, spot.WaterCenter, spot.WaterSize, color, -6, true);
-            }
-            else
-            {
-                CreateInvisibleCollider(waterParent, spot.DisplayName + " Water Blocker", spot.WaterCenter, spot.WaterSize);
-            }
-        }
+        CreateLakeTilemap(waterParent, spot, index);
 
         Vector2 dockDirection = (spot.BobberPosition - spot.ShorePosition).normalized;
         bool horizontal = Mathf.Abs(dockDirection.x) > Mathf.Abs(dockDirection.y);
@@ -214,11 +322,10 @@ public sealed class PixelMapBuilder : MonoBehaviour
         CreateRect(gameplayParent, spot.DisplayName + " Dock", Vector2.Lerp(spot.ShorePosition, spot.BobberPosition, .28f),
             dockSize, new Color(.48f, .29f, .15f), 0, false);
 
-        GameObject marker = CreateRect(gameplayParent, spot.DisplayName + " Fishing Marker",
-            spot.ShorePosition + new Vector2(0f, .18f), new Vector2(.34f, .34f),
-            new Color(.75f, .94f, .40f),
-            1, false);
-        marker.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+        Texture2D sign = Resources.Load<Texture2D>("Sprites/Environment/fishsign");
+        Vector2[] signPositions = { new(-12.1f, -7.85f), new(-9.25f, 2.9f), new(7.85f, 3.35f) };
+        if (sign != null)
+            CreateSpriteDecoration(gameplayParent, spot.DisplayName + " 표지판", sign, signPositions[index], 38f, 1, false);
     }
 
     private void CreateDecorations(Transform parent)
@@ -234,45 +341,91 @@ public sealed class PixelMapBuilder : MonoBehaviour
 
         Vector2[] treePositions =
         {
-            new(-40f,-16f), new(-40f,-8f), new(-40f,1f), new(-40f,10f),
-            new(-37f,16f), new(-30f,15f), new(-22f,16f), new(-14f,15f),
-            new(-5f,16f), new(5f,16f), new(14f,16f), new(23f,16f),
-            new(32f,16f), new(40f,15f), new(40f,8f), new(40f,1f),
-            new(40f,-7f), new(40f,-15f), new(32f,-16f), new(23f,-16f),
-            new(14f,-16f), new(5f,-16f), new(-4f,-16f), new(-14f,-17f),
-            new(-34f,-16f), new(-34f,5f), new(-27f,7f), new(-20f,11f),
-            new(-14f,7f), new(-3f,-10f), new(5f,-9f), new(12f,-7f),
-            new(16f,14f), new(21f,7f), new(22f,-11f), new(35f,10f),
-            new(36f,-11f)
+            new(-29.3f, -13.2f), new(-28.1f, -14.1f), new(-28.5f, -5.7f), new(-28.8f, 1.2f),
+            new(-27.9f, 9.5f), new(-25.7f, 12.7f), new(-23.6f, 14.8f), new(-22.4f, 13.55f),
+            new(-19.2f, 16.1f), new(-16.5f, 15f), new(-15.45f, 14.6f), new(-10.1f, 15.7f),
+            new(-3.2f, 15.9f), new(2.1f, 13.3f), new(3.25f, 13.9f), new(8.5f, 15.35f),
+            new(14.3f, 15.6f), new(21.7f, 15.95f), new(26.75f, 14.7f), new(28.2f, 11.3f),
+            new(29.1f, 5.1f), new(28.1f, .65f), new(28.8f, -7.15f), new(27.95f, -10.8f),
+            new(23.1f, -13.25f), new(22.15f, -14.4f), new(16.6f, -15.9f), new(12.4f, -15.05f),
+            new(4.65f, -14.8f), new(5.8f, -15.7f), new(-1.2f, -15.35f), new(-6.3f, -16.25f),
+            new(-15.1f, -16.4f), new(-18.8f, -14.7f), new(-20.2f, -13.6f),
+            new(-18.9f, -4.35f), new(-17.4f, -3.2f), new(-19.8f, 1.5f), new(-18f, 2.85f),
+            new(-17.2f, 7.75f), new(-16.2f, 10.1f), new(-15.45f, 11.3f), new(-12.3f, 13.7f),
+            new(1.6f, 7.85f), new(3.25f, 8.15f), new(4.65f, 5.2f), new(5.3f, 8.95f),
+            new(8.3f, -6.5f), new(9.75f, -7.5f), new(15.15f, -6.45f), new(18.5f, -6.5f),
+            new(21.2f, -7.2f), new(25.2f, -6.6f)
         };
         if (treeTexture != null)
-            foreach (Vector2 position in treePositions) CreateSpriteDecoration(parent, "Tree", treeTexture, position, 32f, 2, true);
+            foreach (Vector2 position in treePositions)
+                PlaceScenery(parent, "Tree", treeTexture, position, 2, true);
 
         Vector2[] largeTreePositions =
         {
-            new(-33f,12f), new(-25f,14f), new(-17f,10f), new(-8f,13f),
-            new(8f,-11f), new(15f,-13f), new(19f,11f), new(23f,5f),
-            new(25f,-9f), new(31f,10f), new(34f,7f), new(34f,-8f),
-            new(38f,4f), new(29f,-13f)
+            new(-27.4f, 4.6f), new(-21.4f, 10.1f), new(-18.35f, 12.05f), new(-15.6f, 5.3f),
+            new(-19.9f, -12.2f), new(-9.3f, -16.5f), new(-3.4f, -9.7f), new(5.3f, -10.4f),
+            new(1.25f, 10.15f), new(6.95f, 9.8f), new(12.3f, 14.65f), new(19.9f, 15.15f),
+            new(25.3f, -8.65f), new(28.7f, -2.65f)
         };
         if (largeTreeTexture != null)
             foreach (Vector2 position in largeTreePositions)
-                CreateSpriteDecoration(parent, "Large Tree", largeTreeTexture, position, 32f, 3, true, new Vector2(.9f, .5f), new Vector2(0f, .25f));
+                PlaceScenery(parent, "Large Tree", largeTreeTexture, position, 2, true, new Vector2(.9f, .5f), new Vector2(0f, .25f));
 
         Vector2[] grassPositions =
         {
-            new(-37f,6f), new(-32f,2f), new(-29f,11f), new(-24f,3f),
-            new(-20f,-5f), new(-16f,12f), new(-14f,-13f), new(-8f,8f),
-            new(-4f,-13f), new(2f,-8f), new(7f,3f), new(10f,-14f),
-            new(14f,13f), new(18f,-6f), new(21f,13f), new(25f,-14f),
-            new(31f,13f), new(37f,12f), new(38f,-13f)
+            new(-20.8f, -10.2f), new(-19.95f, -10.4f), new(-16.6f, -4.45f), new(-17.2f, -4.6f),
+            new(-14.4f, -9.2f), new(-8.9f, -7.5f), new(-8.4f, -7.2f), new(-5.5f, -8.4f),
+            new(-2.7f, 2.85f), new(-3.15f, 2.75f), new(-12.8f, 3.4f), new(-13.75f, 3.18f),
+            new(-15.1f, 5.6f), new(-15.65f, 6.8f), new(-1.65f, 11.4f), new(-.6f, 11.8f),
+            new(3.8f, 1.1f), new(6.9f, 6.2f), new(7f, 7.1f), new(8.75f, 9.3f),
+            new(13.5f, -5.1f), new(16.4f, -6.4f), new(24.15f, 5.35f), new(24.45f, 6.1f)
         };
         if (grassTexture != null)
-            foreach (Vector2 position in grassPositions) CreateSpriteDecoration(parent, "Grass", grassTexture, position, 32f, -1, false);
+            foreach (Vector2 position in grassPositions) PlaceScenery(parent, "Grass", grassTexture, position, -1, false);
 
         if (flowerTexture != null && Config.FlowerPositions != null)
             foreach (Vector2 position in Config.FlowerPositions)
-                CreateSpriteDecoration(parent, "Flower Patch", flowerTexture, position, 32f, 0, false);
+                PlaceScenery(parent, "Flower Patch", flowerTexture, position, 0, false);
+    }
+
+    private void PlaceScenery(Transform parent, string label, Texture2D texture, Vector2 position,
+        int sortingOrder, bool blocksPlayer, Vector2? colliderSize = null, Vector2? colliderOffset = null)
+    {
+        // Use the visible sprite footprint, including the canopy above a tree's base.
+        Vector2 half = new(texture.width / 64f, texture.height / 64f);
+        bool Fits(Vector2 point)
+        {
+            if (Mathf.Abs(point.x) >= MapSize.x * .5f - .35f || Mathf.Abs(point.y) >= MapSize.y * .5f - .35f)
+                return false;
+            if (Vector2.Distance(point, Config.VeteranPosition) < .85f ||
+                Vector2.Distance(point, Config.MerchantPosition) < .85f ||
+                Vector2.Distance(point, Config.FishingShopPosition) < 1.3f ||
+                Vector2.Distance(point, Config.FishMarketPosition) < 1.3f) return false;
+            Vector2 size = half * .83f;
+            Vector2 center = point + (blocksPlayer ? Vector2.up * half.y : Vector2.zero);
+            for (int y = Mathf.FloorToInt(center.y - size.y); y <= Mathf.FloorToInt(center.y + size.y); y++)
+                for (int x = Mathf.FloorToInt(center.x - size.x); x <= Mathf.FloorToInt(center.x + size.x); x++)
+                    if (roadCells.Contains(new Vector3Int(x, y, 0))) return false;
+            return !IsWater(center, Mathf.Max(size.x, size.y) + .075f);
+        }
+
+        Vector2 chosen = position;
+        if (!Fits(chosen))
+        {
+            float nearest = float.PositiveInfinity;
+            for (int y = -4; y <= 4; y++)
+                for (int x = -4; x <= 4; x++)
+                {
+                    float distance = x * x + y * y;
+                    if (distance >= nearest) continue;
+                    Vector2 next = position + new Vector2(x * .5f, y * .5f);
+                    if (!Fits(next)) continue;
+                    chosen = next;
+                    nearest = distance;
+                }
+            if (float.IsPositiveInfinity(nearest)) return;
+        }
+        CreateSpriteDecoration(parent, label, texture, chosen, 32f, sortingOrder, blocksPlayer, colliderSize, colliderOffset);
     }
 
     private void CreateShops(Transform parent)
@@ -295,127 +448,38 @@ public sealed class PixelMapBuilder : MonoBehaviour
         else FishMarket = CreateRect(parent, "Fish Market", Config.FishMarketPosition, new Vector2(2.1f, 1.45f), new Color(.78f, .34f, .18f), 2, true).transform;
     }
 
-    private bool CreateWaterTileGrid(Transform parent, string areaName, Vector2 center, Vector2 size, int sortingOrder)
+    private void CreateLakeTilemap(Transform parent, FishingSpotDefinition spot, int index)
     {
         FishingWaterTileSet tiles = Config.WaterTiles;
-        if (tiles == null || !tiles.IsComplete) return false;
+        int columns = Mathf.RoundToInt(spot.WaterSize.x);
+        int rows = Mathf.RoundToInt(spot.WaterSize.y);
+        Vector2 original = spot.WaterCenter - spot.WaterSize * .5f;
+        Vector2 origin = new(Mathf.Round(original.x * 32f) / 32f, Mathf.Round(original.y * 32f) / 32f);
+        Grid grid = CreateGrid(parent, spot.DisplayName + " Grid", origin);
+        Tilemap lake = CreateTilemap(grid, "Water", -6);
+        Color fallback = index == 2 ? deepWaterColor : waterColor;
+        var variants = new Tile[3, 3];
+        for (int y = 0; y < 3; y++)
+            for (int x = 0; x < 3; x++)
+                variants[x, y] = GetTile(WaterTileName(x, y), tiles?.GetTile(x, y, 3, 3), fallback);
 
-        int columns = Mathf.Max(3, Mathf.RoundToInt(size.x));
-        int rows = Mathf.Max(3, Mathf.RoundToInt(size.y));
-        float tileWidth = size.x / columns;
-        float tileHeight = size.y / rows;
-        float pixelsPerUnit = Mathf.Max(1f, Config.WaterTilePixelsPerUnit);
-        float left = center.x - size.x * .5f;
-        float bottom = center.y - size.y * .5f;
-        var spriteCache = new Dictionary<Texture2D, Sprite>();
-
-        for (int row = 0; row < rows; row++)
-        {
-            for (int column = 0; column < columns; column++)
-            {
-                Texture2D texture = tiles.GetTile(column, row, columns, rows);
-                if (!spriteCache.TryGetValue(texture, out Sprite sprite))
-                {
-                    texture.filterMode = FilterMode.Point;
-                    texture.wrapMode = TextureWrapMode.Clamp;
-                    sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
-                        new Vector2(.5f, .5f), pixelsPerUnit);
-                    sprite.name = texture.name + " Runtime Tile";
-                    spriteCache.Add(texture, sprite);
-                }
-
-                var tile = new GameObject($"{areaName} Tile {column},{row}");
-                tile.transform.SetParent(parent, false);
-                tile.transform.position = new Vector3(left + (column + .5f) * tileWidth,
-                    bottom + (row + .5f) * tileHeight, 0f);
-                float spriteWidth = texture.width / pixelsPerUnit;
-                float spriteHeight = texture.height / pixelsPerUnit;
-                tile.transform.localScale = new Vector3(tileWidth / spriteWidth, tileHeight / spriteHeight, 1f);
-                var renderer = tile.AddComponent<SpriteRenderer>();
-                renderer.sprite = sprite;
-                renderer.sortingOrder = sortingOrder;
-            }
-        }
-        return true;
-    }
-
-    private bool CreateIrregularWaterTileGrid(Transform parent, FishingSpotDefinition spot, int sortingOrder)
-    {
-        FishingWaterTileSet tiles = Config.WaterTiles;
-        if (tiles == null || !tiles.IsComplete) return false;
-
-        int columns = Mathf.Max(9, Mathf.RoundToInt(spot.WaterSize.x));
-        int rows = Mathf.Max(7, Mathf.RoundToInt(spot.WaterSize.y));
-        float tileWidth = spot.WaterSize.x / columns;
-        float tileHeight = spot.WaterSize.y / rows;
-        float left = spot.WaterCenter.x - spot.WaterSize.x * .5f;
-        float bottom = spot.WaterCenter.y - spot.WaterSize.y * .5f;
-        float pixelsPerUnit = Mathf.Max(1f, Config.WaterTilePixelsPerUnit);
-        bool[,] occupied = new bool[columns, rows];
-        var spriteCache = new Dictionary<Texture2D, Sprite>();
+        int Inset(int row) => rows > 8 && (row == 0 || row == rows - 1) ? 2 : 0;
+        bool Occupied(int column, int row) =>
+            row >= 0 && row < rows && column >= Inset(row) && column < columns - Inset(row);
 
         for (int row = 0; row < rows; row++)
         {
-            float normalizedRow = (row + .5f) / rows;
-            int firstColumn;
-            int lastColumn;
-            if (normalizedRow < .28f)
+            int inset = Inset(row);
+            Rect strip = new(origin.x + inset, origin.y + row, columns - 2 * inset, 1f);
+            waterRows.Add(strip);
+            CreateInvisibleCollider(parent, spot.DisplayName + " Water " + row, strip.center, strip.size);
+            for (int column = inset; column < columns - inset; column++)
             {
-                firstColumn = Mathf.RoundToInt(columns * .36f);
-                lastColumn = Mathf.RoundToInt(columns * .82f);
-            }
-            else if (normalizedRow > .75f)
-            {
-                firstColumn = Mathf.RoundToInt(columns * .20f);
-                lastColumn = Mathf.RoundToInt(columns * .78f);
-            }
-            else
-            {
-                firstColumn = 0;
-                lastColumn = columns - 1;
-            }
-
-            for (int column = Mathf.Clamp(firstColumn, 0, columns - 1); column <= Mathf.Clamp(lastColumn, 0, columns - 1); column++)
-                occupied[column, row] = true;
-        }
-
-        for (int row = 0; row < rows; row++)
-        {
-            for (int column = 0; column < columns; column++)
-            {
-                if (!occupied[column, row]) continue;
-                bool leftEdge = column == 0 || !occupied[column - 1, row];
-                bool rightEdge = column == columns - 1 || !occupied[column + 1, row];
-                bool bottomEdge = row == 0 || !occupied[column, row - 1];
-                bool topEdge = row == rows - 1 || !occupied[column, row + 1];
-                Texture2D texture = tiles.GetTile(leftEdge, rightEdge, bottomEdge, topEdge);
-                if (!spriteCache.TryGetValue(texture, out Sprite sprite))
-                {
-                    texture.filterMode = FilterMode.Point;
-                    texture.wrapMode = TextureWrapMode.Clamp;
-                    sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
-                        new Vector2(.5f, .5f), pixelsPerUnit);
-                    sprite.name = texture.name + " Runtime Tile";
-                    spriteCache.Add(texture, sprite);
-                }
-
-                Vector2 tilePosition = new(left + (column + .5f) * tileWidth, bottom + (row + .5f) * tileHeight);
-                CreateRect(parent, $"{spot.DisplayName} Shore {column},{row}", tilePosition,
-                    new Vector2(tileWidth + .32f, tileHeight + .32f), new Color(.78f, .72f, .45f), sortingOrder - 1, false);
-
-                var tile = new GameObject($"{spot.DisplayName} Tile {column},{row}");
-                tile.transform.SetParent(parent, false);
-                tile.transform.position = tilePosition;
-                float spriteWidth = texture.width / pixelsPerUnit;
-                float spriteHeight = texture.height / pixelsPerUnit;
-                tile.transform.localScale = new Vector3(tileWidth / spriteWidth, tileHeight / spriteHeight, 1f);
-                var renderer = tile.AddComponent<SpriteRenderer>();
-                renderer.sprite = sprite;
-                renderer.sortingOrder = sortingOrder;
-                tile.AddComponent<BoxCollider2D>().size = new Vector2(spriteWidth, spriteHeight);
+                int x = !Occupied(column - 1, row) ? 0 : !Occupied(column + 1, row) ? 2 : 1;
+                int y = !Occupied(column, row + 1) ? 2 : !Occupied(column, row - 1) ? 0 : 1;
+                lake.SetTile(new Vector3Int(column, row, 0), variants[x, y]);
             }
         }
-        return true;
     }
 
     private void CreateMapBounds(Transform parent)
@@ -426,27 +490,6 @@ public sealed class PixelMapBuilder : MonoBehaviour
         CreateInvisibleCollider(parent, "South Boundary", new Vector2(0f, -halfHeight - .25f), new Vector2(Config.MapSize.x + 1f, .5f));
         CreateInvisibleCollider(parent, "West Boundary", new Vector2(-halfWidth - .25f, 0f), new Vector2(.5f, Config.MapSize.y + 1f));
         CreateInvisibleCollider(parent, "East Boundary", new Vector2(halfWidth + .25f, 0f), new Vector2(.5f, Config.MapSize.y + 1f));
-    }
-
-    private static GameObject CreateTiledRect(Transform parent, string objectName, Vector2 position, Vector2 size,
-        Texture2D texture, Color fallbackColor, int sortingOrder)
-    {
-        if (texture == null)
-            return CreateRect(parent, objectName, position, size, fallbackColor, sortingOrder, false);
-
-        texture.filterMode = FilterMode.Point;
-        var tiledObject = new GameObject(objectName);
-        tiledObject.transform.SetParent(parent, false);
-        tiledObject.transform.position = position;
-        var renderer = tiledObject.AddComponent<SpriteRenderer>();
-        renderer.sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
-            new Vector2(.5f, .5f), 32f, 0u, SpriteMeshType.FullRect);
-        renderer.drawMode = SpriteDrawMode.Tiled;
-        renderer.tileMode = SpriteTileMode.Continuous;
-        renderer.size = size;
-        renderer.sortingOrder = sortingOrder;
-        renderer.color = Color.white;
-        return tiledObject;
     }
 
     private static GameObject CreateRect(Transform parent, string objectName, Vector2 position, Vector2 size, Color color, int sortingOrder, bool blocksPlayer)
@@ -503,7 +546,12 @@ public sealed class PixelMapBuilder : MonoBehaviour
         for (int i = transform.childCount - 1; i >= 0; i--)
         {
             GameObject child = transform.GetChild(i).gameObject;
-            if (Application.isPlaying) Destroy(child);
+            if (Application.isPlaying)
+            {
+                child.transform.SetParent(null);
+                child.SetActive(false);
+                Destroy(child);
+            }
             else DestroyImmediate(child);
         }
         FishingShop = null;

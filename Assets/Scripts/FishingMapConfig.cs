@@ -43,12 +43,14 @@ public sealed class FishingWaterTileSet
 [CreateAssetMenu(fileName = "FishingMapConfig", menuName = "Fishing/Fishing Map Config")]
 public sealed class FishingMapConfig : ScriptableObject
 {
-    private const int CurrentContentVersion = 3;
+    private const int CurrentContentVersion = 5;
     [SerializeField, HideInInspector] private int contentVersion;
-    public Vector2 MapSize = new(84f, 38f);
-    public Vector2 PlayerStart = new(-36f, -9f);
-    public Vector2 FishingShopPosition = new(-10f, -9.5f);
-    public Vector2 FishMarketPosition = new(-10f, -4.5f);
+    public Vector2 MapSize = new(62f, 36f);
+    public Vector2 PlayerStart = new(-18f, -8f);
+    public Vector2 VeteranPosition = new(-15.9f, -6.8f);
+    public Vector2 MerchantPosition = new(-7.5f, -1.25f);
+    public Vector2 FishingShopPosition = new(1f, -.375f);
+    public Vector2 FishMarketPosition = new(-4f, -.25f);
     public List<FishingSpotDefinition> FishingSpots = new();
 
     [Header("Replaceable map art")]
@@ -64,37 +66,58 @@ public sealed class FishingMapConfig : ScriptableObject
     public void ApplyDefaults()
     {
         contentVersion = CurrentContentVersion;
-        MapSize = new Vector2(84f, 38f);
-        PlayerStart = new Vector2(-36f, -9f);
-        FishingShopPosition = new Vector2(-10f, -9.5f);
-        FishMarketPosition = new Vector2(-10f, -4.5f);
-        FishingSpots = CreateDefaultSpots();
+        ApplyVillageLayout(CreateDefaultSpots());
         FlowerPositions = CreateDefaultFlowerPositions();
     }
 
     public bool EnsureThreeAreaLayout()
     {
-        bool changed = false;
-        bool legacyLayout = contentVersion < CurrentContentVersion || MapSize.x < 60f || MapSize.y < 30f || FishingSpots == null ||
-            FishingSpots.Count != 3 ||
+        bool missingSpots = FishingSpots == null || FishingSpots.Count != 3 ||
             FishingSpots.Exists(spot => spot == null || spot.FishPool == null || spot.FishPool.Count == 0);
-        if (legacyLayout)
+        if (contentVersion < CurrentContentVersion || missingSpots)
         {
-            MapSize = new Vector2(84f, 38f);
-            PlayerStart = new Vector2(-36f, -9f);
-            FishingShopPosition = new Vector2(-10f, -9.5f);
-            FishMarketPosition = new Vector2(-10f, -4.5f);
-            FishingSpots = CreateDefaultSpots();
+            ApplyVillageLayout(missingSpots ? CreateDefaultSpots() : FishingSpots);
             FlowerPositions = CreateDefaultFlowerPositions();
             contentVersion = CurrentContentVersion;
-            changed = true;
+            return true;
         }
-        if (FlowerPositions == null || FlowerPositions.Count == 0)
+        if (FlowerPositions != null && FlowerPositions.Count > 0) return false;
+        FlowerPositions = CreateDefaultFlowerPositions();
+        return true;
+    }
+
+    private void ApplyVillageLayout(List<FishingSpotDefinition> spots)
+    {
+        MapSize = new Vector2(62f, 36f);
+        PlayerStart = new Vector2(-18f, -8f);
+        VeteranPosition = new Vector2(-15.9f, -6.8f);
+        MerchantPosition = new Vector2(-7.5f, -1.25f);
+        FishMarketPosition = new Vector2(-4f, -.25f);
+        FishingShopPosition = new Vector2(1f, -.375f);
+        FishingSpots = spots;
+        foreach (FishingSpotDefinition spot in FishingSpots)
         {
-            FlowerPositions = CreateDefaultFlowerPositions();
-            changed = true;
+            switch (spot.Id)
+            {
+                case EarlyGameQuestSystem.FirstLakeId:
+                    Place(spot, new(-11f, -12f), new(9f, 6f), new(-11f, -8.15f), new(-11f, -9.7f));
+                    break;
+                case EarlyGameQuestSystem.SecondLakeId:
+                    Place(spot, new(-8f, 8.3f), new(13f, 9f), new(-8f, 2.95f), new(-8f, 4.75f));
+                    break;
+                case EarlyGameQuestSystem.ThirdLakeId:
+                    Place(spot, new(16f, 4.8f), new(15f, 11f), new(7.55f, 4.8f), new(9.45f, 4.8f));
+                    break;
+            }
         }
-        return changed;
+    }
+
+    private static void Place(FishingSpotDefinition spot, Vector2 center, Vector2 size, Vector2 shore, Vector2 bobber)
+    {
+        spot.WaterCenter = center;
+        spot.WaterSize = size;
+        spot.PlayerSpawnPoint = spot.ShorePosition = shore;
+        spot.BobberPosition = bobber;
     }
 
     // Kept so older editor tooling can migrate safely while packages recompile.
@@ -104,11 +127,15 @@ public sealed class FishingMapConfig : ScriptableObject
     {
         return new List<Vector2>
         {
-            new(-37f, 12f), new(-33f, 6f), new(-28f, 14f), new(-24f, 4f),
-            new(-18f, 13f), new(-15f, 2f), new(-14f, -14f), new(-6f, 14f),
-            new(0f, -13f), new(4f, 2f), new(8f, 15f), new(12f, -11f),
-            new(17f, 13f), new(19f, -13f), new(24f, 9f), new(28f, -14f),
-            new(34f, 13f), new(38f, 7f), new(39f, -12f), new(-31f, -15f)
+            new(-28f, -13f), new(-27f, -12.4f), new(-21f, -8.5f), new(-19.8f, -6.55f),
+            new(-16.4f, -5.55f), new(-15.8f, -5.4f), new(-14.9f, -7.7f), new(-8.3f, -8.2f),
+            new(-7.7f, -7.5f), new(-5.8f, -6.3f), new(-5.3f, -5.7f), new(-2.5f, 2.6f),
+            new(-1.9f, 2.85f), new(2.7f, 1.7f), new(2.9f, 2.3f), new(-10.7f, 1.35f),
+            new(-12.8f, 3.2f), new(-15.3f, 7f), new(-17f, 9f), new(-4.8f, 13.55f),
+            new(-4.27f, 13.99f), new(5.7f, 7.1f), new(5.1f, 7.35f), new(9.1f, -5.75f),
+            new(9.8f, -5.95f), new(15f, -6.9f), new(23f, -5.55f), new(24f, -5.15f),
+            new(25.2f, 7.15f), new(25.8f, 7.5f), new(19.6f, 11.6f), new(21.2f, 12.4f),
+            new(28.3f, 13.35f),
         };
     }
 
@@ -118,8 +145,8 @@ public sealed class FishingMapConfig : ScriptableObject
         {
             new FishingSpotDefinition(
                 "village_pond", "마을 연못",
-                new Vector2(-24f, -12f), new Vector2(9f, 6f),
-                new Vector2(-18.8f, -12f), new Vector2(-20.2f, -12f),
+                new Vector2(-11f, -12f), new Vector2(9f, 6f),
+                new Vector2(-11f, -8.15f), new Vector2(-11f, -9.7f),
                 1.65f, .9f,
                 new FishRarityWeight(FishRarity.Common, 64f),
                 new FishRarityWeight(FishRarity.Uncommon, 36f),
@@ -140,8 +167,8 @@ public sealed class FishingMapConfig : ScriptableObject
             },
             new FishingSpotDefinition(
                 "deep_lake", "깊은 호수",
-                new Vector2(4f, 10f), new Vector2(10f, 7f),
-                new Vector2(9.8f, 10f), new Vector2(8.4f, 10f),
+                new Vector2(-8f, 8.3f), new Vector2(13f, 9f),
+                new Vector2(-8f, 2.95f), new Vector2(-8f, 4.75f),
                 1.7f, 1.05f,
                 new FishRarityWeight(FishRarity.Common, 0f),
                 new FishRarityWeight(FishRarity.Uncommon, 91f),
@@ -164,8 +191,8 @@ public sealed class FishingMapConfig : ScriptableObject
             },
             new FishingSpotDefinition(
                 "legend_lake", "상급 호수",
-                new Vector2(30f, 0f), new Vector2(15f, 11f),
-                new Vector2(21.8f, 0f), new Vector2(23.2f, 0f),
+                new Vector2(16f, 4.8f), new Vector2(15f, 11f),
+                new Vector2(7.55f, 4.8f), new Vector2(9.45f, 4.8f),
                 1.75f, 1.18f,
                 new FishRarityWeight(FishRarity.Common, 0f),
                 new FishRarityWeight(FishRarity.Uncommon, 12f),

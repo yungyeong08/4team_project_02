@@ -11,7 +11,6 @@ public sealed class FishingShopSystem : MonoBehaviour
     private PlayerWallet wallet;
     private FishingRodInventory inventory;
     private List<FishingRodDefinition> rodCatalog;
-    private System.Func<bool> inputBlocked;
     private Vector2 scrollPosition;
     private bool isOpen;
     private bool isPlayerInRange;
@@ -19,7 +18,6 @@ public sealed class FishingShopSystem : MonoBehaviour
     private float logicalScreenWidth;
     private float logicalScreenHeight;
     private FishingAudioDirector audioDirector;
-    private float promptVisibility;
     private float windowReveal;
     private bool windowClosing;
 
@@ -46,7 +44,6 @@ public sealed class FishingShopSystem : MonoBehaviour
         RefreshRange();
     }
 
-    public void SetInputBlocker(System.Func<bool> blocker) => inputBlocked = blocker;
     public void SetAudio(FishingAudioDirector audio) => audioDirector = audio;
 
     private void Update()
@@ -62,18 +59,13 @@ public sealed class FishingShopSystem : MonoBehaviour
                 statusMessage = "상품을 선택해 주세요.";
             }
         }
-        promptVisibility = Mathf.MoveTowards(promptVisibility, isPlayerInRange && !isOpen ? 1f : 0f,
-            Time.unscaledDeltaTime * 6f);
+        if (isOpen && !windowClosing && Input.GetKeyDown(KeyCode.Escape)) CloseShop();
+    }
 
-        if (!isOpen && inputBlocked != null && inputBlocked()) return;
-
-        if (isOpen)
-        {
-            if (!windowClosing && Input.GetKeyDown(KeyCode.Escape)) CloseShop();
-            return;
-        }
-
-        if (isPlayerInRange && Input.GetKeyDown(KeyCode.F)) OpenShop();
+    public float GetInteractionDistance(Vector2 position)
+    {
+        float distance = shopTarget != null ? Vector2.Distance(position, shopTarget.position) : float.PositiveInfinity;
+        return distance <= interactionRange ? distance : float.PositiveInfinity;
     }
 
     private void RefreshRange()
@@ -84,6 +76,7 @@ public sealed class FishingShopSystem : MonoBehaviour
 
     public bool OpenShop()
     {
+        RefreshRange();
         if (isOpen || !isPlayerInRange) return false;
         isOpen = true;
         windowClosing = false;
@@ -93,8 +86,15 @@ public sealed class FishingShopSystem : MonoBehaviour
         return true;
     }
 
-    public void CloseShop()
+    public void CloseShop(bool immediate = false)
     {
+        if (immediate)
+        {
+            isOpen = false;
+            windowClosing = false;
+            windowReveal = 0f;
+            return;
+        }
         if (!isOpen || windowClosing) return;
         audioDirector?.PlayMenuClose();
         windowClosing = true;
@@ -136,21 +136,13 @@ public sealed class FishingShopSystem : MonoBehaviour
 
     private void OnGUI()
     {
-        if (player == null || shopTarget == null) return;
+        if (!isOpen || player == null || shopTarget == null) return;
         float uiScale = FishingUiTheme.GetUiScale();
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         logicalScreenWidth = Screen.width / uiScale;
         logicalScreenHeight = Screen.height / uiScale;
         FishingUiTheme.Ensure();
-
-        if (!isOpen)
-        {
-            bool blocked = inputBlocked != null && inputBlocked();
-            if (promptVisibility > 0f && !blocked) DrawInteractionPrompt();
-            GUI.matrix = previousMatrix;
-            return;
-        }
 
         Color previousColor = GUI.color;
         bool previousEnabled = GUI.enabled;
@@ -162,48 +154,25 @@ public sealed class FishingShopSystem : MonoBehaviour
         GUI.matrix = previousMatrix;
     }
 
-    private void DrawInteractionPrompt()
-    {
-        Color old = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, promptVisibility);
-        var prompt = new Rect(logicalScreenWidth * .5f - 158f, logicalScreenHeight - 104f, 316f, 56f);
-        FishingUiTheme.DrawInteractionPrompt(prompt, "F", "낚시 상점 열기");
-        GUI.color = old;
-    }
-
     private void DrawShopWindow()
     {
-        FishingUiTheme.DrawDim(new Rect(0f, 0f, logicalScreenWidth, logicalScreenHeight));
-
-        float width = Mathf.Min(720f, logicalScreenWidth - 36f);
-        float height = Mathf.Min(500f, logicalScreenHeight - 36f);
-        var panel = new Rect((logicalScreenWidth - width) * .5f, (logicalScreenHeight - height) * .5f, width, height);
-        FishingUiTheme.DrawPanel(panel);
-
-        FishingUiTheme.DrawTitlePlate(new Rect(panel.x + 180f, panel.y - 14f, panel.width - 360f, 56f), "낚시 상점");
-        if (FishingUiTheme.StyledButton(new Rect(panel.xMax - 57f, panel.y + 15f, 40f, 36f), "×", danger: true))
+        Rect panel = FishingShopPanelTheme.Window(logicalScreenWidth, logicalScreenHeight, 745, 505);
+        if (FishingShopPanelTheme.Header(panel, "낚싯대 상점", "낚싯대마다 포획 범위와 속도가 달라요.", wallet?.Balance ?? 0))
         {
             audioDirector?.PlayUiClick();
             CloseShop();
         }
 
-        int balance = wallet != null ? wallet.Balance : 0;
-        FishingUiTheme.DrawMoneyChip(new Rect(panel.x + 24f, panel.y + 59f, 190f, 40f), balance);
-        GUI.Label(new Rect(panel.x + 228f, panel.y + 61f, panel.width - 252f, 36f),
-            "더 좋은 낚싯대로 어려운 물고기에 도전하세요", FishingUiTheme.Small);
-
-        var viewRect = new Rect(panel.x + 20f, panel.y + 108f, panel.width - 40f, panel.height - 174f);
-        int productCount = rodCatalog?.Count ?? 0;
-        float contentHeight = Mathf.Max(viewRect.height - 4f, productCount * 126f);
-        scrollPosition = GUI.BeginScrollView(viewRect, scrollPosition, new Rect(0f, 0f, viewRect.width - 18f, contentHeight));
-        if (rodCatalog != null)
-            for (int i = 0; i < productCount; i++)
-                DrawProduct(rodCatalog[i], new Rect(2f, i * 126f, viewRect.width - 24f, 114f));
+        Rect list = FishingShopPanelTheme.List(panel, 55);
+        const float rowPitch = 105f;
+        int count = rodCatalog?.Count ?? 0;
+        float contentHeight = Mathf.Max(list.height - 3, count * rowPitch);
+        scrollPosition = GUI.BeginScrollView(list, scrollPosition, new Rect(0, 0, list.width - 18, contentHeight),
+            GUIStyle.none, GUI.skin.verticalScrollbar);
+        for (int i = 0; i < count; i++)
+            DrawProduct(rodCatalog[i], new Rect(0, i * rowPitch, list.width - (contentHeight > list.height ? 21 : 2), 96));
         GUI.EndScrollView();
-
-        FishingUiTheme.ColoredLabel(new Rect(panel.x + 22f, panel.yMax - 58f, panel.width - 44f, 26f),
-            statusMessage, FishingUiTheme.BodyCentered, FishingUiTheme.Gold);
-        GUI.Label(new Rect(panel.x + 22f, panel.yMax - 32f, panel.width - 44f, 22f), "ESC 또는 오른쪽 위 × 버튼으로 닫기", FishingUiTheme.SmallCentered);
+        FishingShopPanelTheme.Footer(panel, statusMessage, 44);
     }
 
     private void DrawProduct(FishingRodDefinition product, Rect row)
@@ -211,17 +180,15 @@ public sealed class FishingShopSystem : MonoBehaviour
         if (product == null) return;
         bool owned = inventory != null && inventory.Owns(product.Id);
         bool equipped = inventory != null && inventory.EquippedRodId == product.Id;
-        FishingUiTheme.DrawSlot(row, product.RarityColor, equipped);
-        Rect iconRect = new(row.x + 14f, row.y + 18f, 64f, 64f);
-        FishingUiTheme.DrawTextureOrSwatch(iconRect, product.Icon, product.RarityColor);
-        GUI.Label(new Rect(row.x + 92f, row.y + 8f, row.width - 252f, 28f), product.DisplayName, FishingUiTheme.Heading);
-        FishingUiTheme.DrawBadge(new Rect(row.x + 92f, row.y + 37f, 118f, 25f), product.RarityName, product.RarityColor);
-        GUI.Label(new Rect(row.x + 92f, row.y + 63f, row.width - 252f, 40f), product.StatSummary, FishingUiTheme.Small);
-        FishingUiTheme.ColoredLabel(new Rect(row.xMax - 138f, row.y + 12f, 120f, 24f),
-            $"{product.Price:N0} G", FishingUiTheme.BodyCentered, FishingUiTheme.Gold);
+        FishingShopPanelTheme.Row(row, product.RarityColor, equipped);
+        FishingShopPanelTheme.Icon(new Rect(row.x + 13, row.y + 14, 66, 66), product.Icon, product.RarityColor);
+        FishingShopPanelTheme.Name(new Rect(row.x + 91, row.y + 8, row.width - 215, 27), product.DisplayName);
+        FishingShopPanelTheme.Tag(new Rect(row.x + 92, row.y + 38, 83, 22), product.RarityName, product.RarityColor);
+        FishingShopPanelTheme.Details(new Rect(row.x + 92, row.y + 63, row.width - 207, 26), product.StatSummary);
+        FishingShopPanelTheme.Price(new Rect(row.xMax - 109, row.y + 14, 100, 25), $"{product.Price:N0} G");
 
         string buttonText = equipped ? "장착 중" : owned ? "보유 중" : product.Price <= 0 ? "기본 지급" : "구매";
-        if (FishingUiTheme.StyledButton(new Rect(row.xMax - 138f, row.y + 52f, 120f, 40f), buttonText,
+        if (FishingShopPanelTheme.Button(new Rect(row.xMax - 109, row.y + 46, 95, 34), buttonText,
             primary: !owned && product.Price > 0, enabled: !owned && product.Price > 0))
             TryPurchase(product.Id);
     }

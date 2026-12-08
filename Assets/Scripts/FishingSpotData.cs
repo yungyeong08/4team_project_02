@@ -132,6 +132,17 @@ public sealed class FishingSpotDefinition
         return null;
     }
 
+    public bool CanCatchRarity(IReadOnlyList<FishDefinition> catalog, FishRarity rarity)
+    {
+        if (FishPool != null && FishPool.Count > 0)
+            for (int i = 0; i < catalog.Count; i++)
+                if (GetExactSpeciesWeight(catalog[i]) > 0f)
+                    return System.Linq.Enumerable.Any(catalog, fish => fish != null && fish.Rarity == rarity && GetExactSpeciesWeight(fish) > 0f);
+        for (int i = 0; i < catalog.Count; i++)
+            if (catalog[i] != null && catalog[i].Rarity == rarity && GetSpeciesWeight(catalog, i) > 0f) return true;
+        return false;
+    }
+
     public float GetFishWeight(string fishId)
     {
         if (string.IsNullOrWhiteSpace(fishId) || FishPool == null) return 0f;
