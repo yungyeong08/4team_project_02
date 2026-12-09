@@ -432,7 +432,6 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
         return true;
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public bool TrySkipCurrentMainQuest()
     {
         EarlyQuestDefinition quest = ActiveQuest ?? NextMainQuest;
@@ -442,7 +441,6 @@ public sealed class EarlyGameQuestSystem : MonoBehaviour
         CompleteQuest(quest);
         return true;
     }
-#endif
 
     private void AddQuestProgress(EarlyQuestDefinition quest, int amount)
     {

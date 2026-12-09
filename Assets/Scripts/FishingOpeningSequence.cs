@@ -73,13 +73,11 @@ public sealed class FishingOpeningSequence : MonoBehaviour
             (endingReady?.Invoke() ?? false)) Begin(true);
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public void ReplayEndingForPresentation()
     {
         if (sequence != null) StopCoroutine(sequence);
         Begin(epilogue: true, preview: true);
     }
-#endif
 
     private void Begin(bool epilogue, bool preview = false)
     {

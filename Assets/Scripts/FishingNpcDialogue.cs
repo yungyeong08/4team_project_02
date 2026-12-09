@@ -15,7 +15,7 @@ public sealed class FishingNpcDialogue : MonoBehaviour
         public Sprite Left;
         public Sprite Right;
         public Sprite Portrait;
-        public AnimationClip FrontIdle;
+        public Sprite FrontIdleSecond; public Sprite FrontIdleThird;
     }
 
     private readonly List<Npc> villagers = new();
@@ -85,7 +85,8 @@ public sealed class FishingNpcDialogue : MonoBehaviour
             Left = Load(npcId, "Idle_Left"),
             Right = Load(npcId, "Idle_Right"),
             Portrait = Load(npcId, "Portrait"),
-            FrontIdle = Resources.Load<AnimationClip>($"Sprites/Npc/{npcId}/Motion_Idle_Front")
+            FrontIdleSecond = Load(npcId, "Idle_Front_02"),
+            FrontIdleThird = Load(npcId, "Idle_Front_03")
         };
         npc.Renderer.sprite = npc.Front;
         npc.Renderer.sortingOrder = 4;
@@ -246,12 +247,10 @@ public sealed class FishingNpcDialogue : MonoBehaviour
         }
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public void DismissForPresentation()
     {
         if (IsOpen) Close();
     }
-#endif
 
     private void Close()
     {
@@ -272,12 +271,13 @@ public sealed class FishingNpcDialogue : MonoBehaviour
                     delta.y > 0 ? npc.Back : npc.Front;
                 npc.Renderer.sprite = facing != null ? facing : npc.Front;
             }
-            else if (npc.FrontIdle != null && npc.FrontIdle.length > 0f)
+            else
             {
                 float offset = npc.Id == EarlyGameQuestSystem.MerchantNpcId ? 1.1f : 0f;
-                npc.FrontIdle.SampleAnimation(npc.Root.gameObject, Mathf.Repeat(Time.unscaledTime + offset, npc.FrontIdle.length));
+                float time = Mathf.Repeat(Time.unscaledTime + offset, 3.8f);
+                Sprite frame = time < 3.48f ? npc.Front : time < 3.65f ? npc.FrontIdleSecond : npc.FrontIdleThird;
+                npc.Renderer.sprite = frame != null ? frame : npc.Front;
             }
-            else npc.Renderer.sprite = npc.Front;
         }
         if (current == null) return;
         if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }

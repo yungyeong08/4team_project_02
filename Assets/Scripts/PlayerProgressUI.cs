@@ -787,7 +787,6 @@ public sealed class PlayerProgressUI : MonoBehaviour
             audioDirector?.PlayUiClick();
             OpenWindow(WindowMode.Achievements);
         }
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         EarlyQuestDefinition currentQuest = earlyGameProgress?.ActiveQuest ?? earlyGameProgress?.NextMainQuest;
         GUI.enabled = oldEnabled && currentQuest != null;
         if (DrawMenuButton(R(258f, utilityY, 192f, 42f), "퀘스트 넘기기", MenuButtonTone.Primary))
@@ -801,7 +800,6 @@ public sealed class PlayerProgressUI : MonoBehaviour
             else statusMessage = "최종 빚 상환과 엔딩은 건너뛸 수 없습니다.";
         }
         GUI.enabled = oldEnabled;
-#endif
         const float menuY = 357f;
         if (DrawMenuButton(R(menuX, menuY, menuWidth, 44f), "게임 계속하기", MenuButtonTone.Primary))
         {
@@ -837,11 +835,10 @@ public sealed class PlayerProgressUI : MonoBehaviour
         Rect footerRect = R(110f, 697f, 300f, 28f);
         DrawMenuFrame(footerRect, new Color(MenuInk.r, MenuInk.g, MenuInk.b, .82f), MenuBorderSoft, 1f);
         FishingUiTheme.ColoredLabel(footerRect, fishingController != null && fishingController.PresentationMode
-            ? "발표 모드 · F6 골드 / F7 완납 / F8 엔딩" : "ESC로 게임에 돌아가기",
+            ? "F6 골드 / F7 완납 / F8 엔딩" : "ESC로 게임에 돌아가기",
             FishingUiTheme.SmallCentered, MenuMuted);
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public void RepayDebtForPresentation(int amount) => TryRepayDebt(amount);
     public void ShowPresentationStatus(string message) => statusMessage = message;
     public void DismissForPresentation()
@@ -851,7 +848,6 @@ public sealed class PlayerProgressUI : MonoBehaviour
         modalReveal = 0;
         Time.timeScale = 1f;
     }
-#endif
 
     private void TryRepayDebt(int amount)
     {

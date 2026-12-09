@@ -167,9 +167,13 @@ public sealed class FishingGameController : MonoBehaviour
         character = player.AddComponent<PixelCharacter>();
         character.Setup();
         wallet = player.AddComponent<PlayerWallet>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR
         PresentationMode = enablePresentationMode || System.Environment.GetEnvironmentVariable("FISHING_DEMO_MODE") == "1" ||
             System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fishing-presentation") >= 0;
+        bool isolatedPresentationSave = PresentationMode;
+#else
+        PresentationMode = true;
+        bool isolatedPresentationSave = false;
 #endif
         wallet.Initialize(100);
         playerDebt = player.AddComponent<PlayerDebt>();
@@ -226,7 +230,7 @@ public sealed class FishingGameController : MonoBehaviour
         saveSystem = gameObject.AddComponent<GameSaveSystem>();
         saveSystem.Setup(wallet, fishInventory, rodInventory, player.transform, map.PlayerStart, map.MapSize,
             fishCatalog, rodCatalog, earlyGameProgress, playerDebt, InitialDebtAmount,
-            achievementSystem, areaProgress, position => map.IsWalkable(position, character.transform), PresentationMode);
+            achievementSystem, areaProgress, position => map.IsWalkable(position, character.transform), isolatedPresentationSave);
 
         progressUI = gameObject.AddComponent<PlayerProgressUI>();
         progressUI.Setup(wallet, fishInventory, rodInventory, fishCatalog, rodCatalog, saveSystem, this,
@@ -255,7 +259,6 @@ public sealed class FishingGameController : MonoBehaviour
     private bool HasLegendaryCatch() => fishCatalog.Exists(fish => fish != null && fish.Rarity == FishRarity.Legendary &&
         fishInventory.GetLifetimeCaught(fish.Id) > 0);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     private bool HandlePresentationShortcut(KeyCode key)
     {
         if (!PresentationMode) return false;
@@ -263,7 +266,7 @@ public sealed class FishingGameController : MonoBehaviour
         {
             case KeyCode.F6:
                 wallet.AddMoney(30000);
-                progressUI.ShowPresentationStatus("발표 모드 · 30,000G 지급");
+                progressUI.ShowPresentationStatus("30,000G 지급");
                 audioDirector?.PlayUiClick();
                 return true;
             case KeyCode.F7:
@@ -296,7 +299,6 @@ public sealed class FishingGameController : MonoBehaviour
                 return false;
         }
     }
-#endif
 
     private string BuildEndingSummary()
     {
@@ -331,14 +333,12 @@ public sealed class FishingGameController : MonoBehaviour
             if (!initialized) return;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (PresentationMode)
         {
             if (Input.GetKeyDown(KeyCode.F8) && HandlePresentationShortcut(KeyCode.F8)) return;
             if (Input.GetKeyDown(KeyCode.F6)) HandlePresentationShortcut(KeyCode.F6);
             if (Input.GetKeyDown(KeyCode.F7)) HandlePresentationShortcut(KeyCode.F7);
         }
-#endif
         if (regionNoticeTimer > 0f) regionNoticeTimer -= Time.unscaledDeltaTime;
 
         if (resultDelayTimer > 0f)
